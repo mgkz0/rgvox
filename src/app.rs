@@ -4,10 +4,12 @@ use std::time::Instant;
 
 use crate::backend::{GraphicsBackend, vulkan::VulkanBackend};
 use crate::objects::block::Block;
+use crate::objects::player::ViewMode;
 use crate::objects::{
     GO,
     player::{MovementDir, Player},
 };
+use crate::world::World;
 use glam::Vec3;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton};
 use winit::keyboard::KeyCode;
@@ -27,7 +29,7 @@ pub struct App {
     pub width: u32,
     pub window: Option<Arc<Window>>,
     pub backend: Box<dyn GraphicsBackend>,
-    pub blocks: Vec<Block>,
+    pub world: World,
     pub player: Player,
     pub last_frame: Instant,
     pub pressed_keys: HashSet<KeyCode>,
@@ -120,14 +122,23 @@ impl ApplicationHandler for App {
 impl App {
     pub fn new_vulkan(title: String, height: u32, width: u32, event_loop: &EventLoop<()>) -> Self {
         let backend = VulkanBackend::new(event_loop).unwrap();
+        let spawn_pos = Vec3::new(0.0, 10.0, 0.0);
         Self {
             title,
             height,
             width,
             window: None,
             backend: Box::new(backend),
-            objects: Vec::new(),
-            camera: Camera::new(Vec3::new(0.0, 0.0, -1.0), 1.0),
+            player: Player::new(
+                spawn_pos,
+                Vec3::new(0.0, 0.0, 0.0),
+                2.0,
+                10.0,
+                3.0,
+                None,
+                ViewMode::FirstPerson,
+            ),
+            world: World::new(5, 2, spawn_pos),
             last_frame: Instant::now(),
             pressed_keys: HashSet::new(),
             last_mouse_position: None,

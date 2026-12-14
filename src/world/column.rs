@@ -1,11 +1,6 @@
 use std::collections::VecDeque;
 
-use glam::Vec3;
-
-use crate::world::{
-    CHUNK_HEIGHT, COL_SIZE,
-    chunk::{Chunk, ChunkPos},
-};
+use crate::world::chunk::{Chunk, ChunkPos};
 
 pub struct Column {
     chunks: VecDeque<Chunk>,
@@ -13,6 +8,12 @@ pub struct Column {
 }
 
 impl Column {
+    pub fn new(chunk: Chunk, pos: &ChunkPos) -> Self {
+        Self {
+            chunks: VecDeque::from([chunk]),
+            base: pos.y,
+        }
+    }
     pub fn chunk_addr(&self, pos: &ChunkPos) -> usize {
         (pos.y - self.base) as usize
     }

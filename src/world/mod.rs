@@ -86,7 +86,7 @@ impl World {
                 let next_pos = ChunkPos::new(nx, start_pos.y, nz);
                 let next_chunk = match self.get_chunk(&next_pos) {
                     Some(chunk) => chunk,
-                    None => &Chunk::flat(&pos, self.surface_y),
+                    None => &Chunk::flat(&next_pos, self.surface_y),
                 };
 
                 // TODO add checks for vert chunks here,

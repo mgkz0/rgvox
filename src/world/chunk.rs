@@ -128,6 +128,8 @@ const DENSITY_HEIGHT: u16 = 65;
 const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
 
 pub struct Chunk {
+    pub mesh: Option<Mesh>,
+    pub is_dirty: bool,
     pub density: Box<[i8; DENSITY_LEN]>,
     blocks: HashMap<usize, u16>,
     block_meta: HashMap<usize, BlockMeta>,
@@ -144,6 +146,8 @@ impl Chunk {
             density: Box::new([0; DENSITY_LEN]),
             blocks: HashMap::new(),
             block_meta: HashMap::new(),
+            is_dirty: false,
+            mesh: None,
         }
     }
 
@@ -155,6 +159,7 @@ impl Chunk {
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
+        chunk.mesh = Some(chunk.get_chunk_mesh());
         chunk
     }
 

@@ -35,15 +35,16 @@ pub struct World {
 
 impl World {
     pub fn new(render_horizontal: u32, render_vertical: u32, spawn_pos: Vec3) -> Self {
-        let spawn_chunk_pos = &ChunkPos::from_world_pos(&spawn_pos);
-        let spawn_chunk = Chunk::flat(spawn_chunk_pos, spawn_pos.y as i32);
-        let spawn_column = Column::new(spawn_chunk, spawn_chunk_pos);
+        let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
+        let spawn_chunk = Chunk::flat(&spawn_chunk_pos, spawn_pos.y as i32);
+        let spawn_column = Column::new(spawn_chunk, &spawn_chunk_pos);
         Self {
             spawn_pos,
             render_horizontal,
             render_vertical,
             columns: HashMap::from([(spawn_chunk_pos.col_addr(), spawn_column)]),
             surface_y: spawn_pos.y as i32,
+            prev_pos: spawn_chunk_pos
         }
     }
 

@@ -18,13 +18,14 @@ pub enum ViewMode {
 
 const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
 
-const DEFAULT_PLAYER_SPEED: f32 = 1.0;
-const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
-const DEFAULT_PLAYER_RUN_MODIF: f32 = 3.0;
+pub const DEFAULT_PLAYER_SPEED: f32 = 1.0;
+pub const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
+pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 3.0;
 
 pub struct Player {
     pub pos: Vec3,
     pub rot: Vec3,
+    is_running: bool,
     camera: Camera,
     speed: f32,
     run_modif: f32,
@@ -47,6 +48,7 @@ impl Player {
         Self {
             pos,
             rot,
+            is_running: false,
             camera,
             speed,
             run_modif,
@@ -99,6 +101,16 @@ impl Player {
             MovementDir::Down => self.pos += Vec3::Y * v,
         }
         self.mv_camera();
+    }
+
+    pub fn switch_running(&mut self) {
+        if self.is_running {
+            self.speed /= self.run_modif;
+            self.is_running = false;
+        } else {
+            self.speed *= self.run_modif;
+            self.is_running = true;
+        }
     }
 
     pub fn rotate(&mut self, dx: f32, dy: f32) {

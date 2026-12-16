@@ -5,7 +5,7 @@ use glam::Vec3;
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
 use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
-use crate::world::{BLOCK_NEAR_CHUNK_BOUND, BLOCKS_NEAR_CHUNK_BOUND, CHUNK_HEIGHT, COL_SIZE};
+use crate::world::{CHUNK_HEIGHT, COL_SIZE, LAZY_BLOCKS_NEAR_CHUNK_BOUND};
 
 fn morton_encode(v: i32) -> u64 {
     let mut v = v as u64;
@@ -133,9 +133,9 @@ impl LocalPos {
     }
 
     pub fn near_chunk_bound(v: u16, size: u16) -> i32 {
-        if v.abs_diff(size) <= BLOCKS_NEAR_CHUNK_BOUND {
+        if v.abs_diff(size) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
             return 1;
-        } else if v.abs_diff(0) <= BLOCKS_NEAR_CHUNK_BOUND {
+        } else if v.abs_diff(0) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
             return -1;
         } else {
             return 0;
@@ -149,8 +149,8 @@ const META_FLAG: u16 = 1 << 15;
 const BLOCK_ID_MASK: u16 = !META_FLAG;
 
 // DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
-const DENSITY_SIZE: u16 = 33;
-const DENSITY_HEIGHT: u16 = 65;
+const DENSITY_SIZE: u16 = 17;
+const DENSITY_HEIGHT: u16 = 257;
 const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
 
 pub struct Chunk {
@@ -302,18 +302,18 @@ mod tests {
         [
             (
                 Vec3::new(15.0, 6.0, 46.0),
-                ChunkPos::new(0, 0, 1),
+                ChunkPos::new(0, 0, 2),
                 LocalPos::new(15, 6, 14, COL_SIZE, CHUNK_HEIGHT),
             ),
             (
                 Vec3::new(-76.0, 100.0, 0.0),
-                ChunkPos::new(-3, 1, 0),
-                LocalPos::new(20, 36, 0, COL_SIZE, CHUNK_HEIGHT),
+                ChunkPos::new(-5, 0, 0),
+                LocalPos::new(4, 100, 0, COL_SIZE, CHUNK_HEIGHT),
             ),
             (
                 Vec3::new(-33.0, 10.0, -67.0),
-                ChunkPos::new(-2, 0, -3),
-                LocalPos::new(31, 10, 29, COL_SIZE, CHUNK_HEIGHT),
+                ChunkPos::new(-3, 0, -5),
+                LocalPos::new(15, 10, 13, COL_SIZE, CHUNK_HEIGHT),
             ),
             (
                 Vec3::new(0.0, 0.0, 0.0),

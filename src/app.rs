@@ -3,11 +3,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::backend::{GraphicsBackend, vulkan::VulkanBackend};
-use crate::objects::block::Block;
+use crate::objects::player::{
+    DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, ViewMode,
+};
 use crate::objects::{
     GO,
     player::{MovementDir, Player},
 };
+use crate::world::World;
 use glam::Vec3;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton};
 use winit::keyboard::KeyCode;
@@ -27,7 +30,7 @@ pub struct App {
     pub width: u32,
     pub window: Option<Arc<Window>>,
     pub backend: Box<dyn GraphicsBackend>,
-    pub blocks: Vec<Block>,
+    pub world: World,
     pub player: Player,
     pub last_frame: Instant,
     pub pressed_keys: HashSet<KeyCode>,
@@ -110,7 +113,7 @@ impl ApplicationHandler for App {
 
         match event {
             DeviceEvent::MouseMotion { delta } => {
-                self.camera.rotate(delta.0 as f32, delta.1 as f32);
+                self.player.rotate(delta.0 as f32, delta.1 as f32);
             }
             _ => return,
         }
@@ -120,14 +123,23 @@ impl ApplicationHandler for App {
 impl App {
     pub fn new_vulkan(title: String, height: u32, width: u32, event_loop: &EventLoop<()>) -> Self {
         let backend = VulkanBackend::new(event_loop).unwrap();
+        let spawn_pos = Vec3::new(0.0, 10.0, 0.0);
         Self {
             title,
             height,
             width,
             window: None,
             backend: Box::new(backend),
-            objects: Vec::new(),
-            camera: Camera::new(Vec3::new(0.0, 0.0, -1.0), 1.0),
+            player: Player::new(
+                spawn_pos,
+                DEFAULT_PLAYER_ROT,
+                2.0,
+                DEFAULT_PLAYER_SPEED,
+                DEFAULT_PLAYER_RUN_MODIF,
+                None,
+                ViewMode::FirstPerson,
+            ),
+            world: World::new(5, 2, spawn_pos),
             last_frame: Instant::now(),
             pressed_keys: HashSet::new(),
             last_mouse_position: None,
@@ -151,7 +163,7 @@ impl App {
         if state == ElementState::Pressed {
             self.pressed_keys.insert(key);
             match key {
-                KeyCode::ShiftLeft => self.camera.speed *= 3.0,
+                KeyCode::ShiftLeft => self.player.switch_running(),
                 KeyCode::F11 => self.handle_fullscreen(),
                 KeyCode::Escape => {
                     if self.is_mouse_captured {
@@ -163,34 +175,34 @@ impl App {
         } else {
             self.pressed_keys.remove(&key);
             if key == KeyCode::ShiftLeft {
-                self.camera.speed /= 3.0;
+                self.player.switch_running();
             }
         };
     }
 
     pub fn update_camera(&mut self, dt: f32) {
         if self.pressed_keys.contains(&KeyCode::KeyW) {
-            self.camera.cmove(MovementDir::Forward, dt);
+            self.player.mv(MovementDir::Forward, dt);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyA) {
-            self.camera.cmove(MovementDir::Left, dt);
+            self.player.mv(MovementDir::Left, dt);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyD) {
-            self.camera.cmove(MovementDir::Right, dt);
+            self.player.mv(MovementDir::Right, dt);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyS) {
-            self.camera.cmove(MovementDir::Backward, dt);
+            self.player.mv(MovementDir::Backward, dt);
         }
 
         if self.pressed_keys.contains(&KeyCode::Space) {
-            self.camera.cmove(MovementDir::Up, dt);
+            self.player.mv(MovementDir::Up, dt);
         }
 
         if self.pressed_keys.contains(&KeyCode::ControlLeft) {
-            self.camera.cmove(MovementDir::Down, dt);
+            self.player.mv(MovementDir::Down, dt);
         }
     }
 
@@ -198,7 +210,7 @@ impl App {
         if let Some((last_x, last_y)) = self.last_mouse_position {
             let dx = x - last_x;
             let dy = y - last_y;
-            self.camera.rotate(dx, dy);
+            self.player.rotate(dx, dy);
 
             if let Some(window) = &self.window {
                 window.request_redraw();

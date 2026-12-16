@@ -2,47 +2,67 @@ pub mod chunk;
 pub mod column;
 pub mod mc_tables;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::{block::Block, player::Player},
+    objects::{block::Block, mesh::Mesh},
     world::chunk::{ChunkPos, LocalPos},
 };
 
 pub const COL_SIZE: u16 = 32;
 pub const CHUNK_HEIGHT: u16 = 64;
 pub const DEF_CHUNK_IDX: i16 = 0;
-pub const DEF_RENDER_DISTANCE: u8 = 5;
+pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
+pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;
+pub const ACTIVE_VERT_CHUNKS_COUNT: u16 = 2;
 
 // TODO
-// 1. Add Mesh cubes terrain support & update chunks block representation
-// 1. add chunk rendering
-// 2. add dynamic chunk loading
-// 3. cleanup world api & add base world gen
-// 4. refactor renderer to support world rendering
+// 1. refactor renderer to support new world rendering
+// 2. add chunk rendering
+// 3. add dynamic chunk loading
+// 4. cleanup world api & add base world gen
 pub struct World {
     pub spawn_pos: Vec3,
-    pub player: Player,
-    pub render_distance: u32,
+    render_horizontal: u32,
+    render_vertical: u32,
     columns: HashMap<u64, Column>,
+    prev_pos: ChunkPos,
+    vert_base_chunk_y: i32,
+    // now just flat world with fixed surface, add worldgen later
+    pub surface_y: i32,
 }
 
 impl World {
+    pub fn new(render_horizontal: u32, render_vertical: u32, spawn_pos: Vec3) -> Self {
+        let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
+        let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, spawn_pos.y as i32);
+        let spawn_column = Column::new(spawn_chunk_pos.y, spawn_chunk);
+        Self {
+            spawn_pos,
+            render_horizontal,
+            render_vertical,
+            columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
+            surface_y: spawn_pos.y as i32,
+            prev_pos: spawn_chunk_pos,
+            vert_base_chunk_y: spawn_chunk_pos.y,
+        }
+    }
+
     pub fn get_chunk(&self, chunk_pos: &ChunkPos) -> Option<&Chunk> {
-        let Some(col) = self.columns.get(&chunk_pos.col_addr()) else {
+        let Some(col) = self.columns.get(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get(chunk_pos)
+        col.get(&chunk_pos.y)
     }
 
     pub fn get_mut_chunk(&mut self, chunk_pos: &ChunkPos) -> Option<&mut Chunk> {
-        let Some(col) = self.columns.get_mut(&chunk_pos.col_addr()) else {
+        let Some(col) = self.columns.get_mut(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get_mut(chunk_pos)
+        col.get_mut(&chunk_pos.y)
     }
 
     pub fn set_block(&mut self, pos: &Vec3, block: &Block) {
@@ -54,5 +74,72 @@ impl World {
         chunk.set_block(&block_pos, block);
     }
 
-    pub fn generate(&self) {}
+    pub fn update_render_chunks(&mut self, start_pos: &ChunkPos) {
+        let dirs_horz: [(i32, i32); 8] = [
+            (-1, 0),
+            (0, -1),
+            (1, 0),
+            (0, 1),
+            (-1, -1),
+            (1, -1),
+            (-1, 1),
+            (1, 1),
+        ];
+        let mut queue = VecDeque::from([*start_pos]);
+        let mut visited: HashSet<ChunkPos> = HashSet::new();
+
+        while let Some(pos) = queue.pop_front() {
+            for (dx, dz) in dirs_horz {
+                let nx = pos.x + dx;
+                let nz = pos.z + dz;
+                if (nx - start_pos.x).abs() as u32 > self.render_horizontal
+                    || (nz - start_pos.z).abs() as u32 > self.render_horizontal
+                {
+                    continue;
+                }
+                let next_pos = ChunkPos::new(nx, start_pos.y, nz);
+                match self.columns.get_mut(&next_pos.column_addr()) {
+                    Some(column) => {
+                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, true);
+                        column.check_vert_chunks_for_render(
+                            next_pos.y,
+                            self.surface_y,
+                            self.render_vertical,
+                        );
+                    }
+                    None => {
+                        self.columns.insert(
+                            next_pos.column_addr(),
+                            Column::new(next_pos.y, Chunk::flat(next_pos.y, self.surface_y)),
+                        );
+                    }
+                };
+                if !visited.contains(&next_pos) {
+                    visited.insert(next_pos);
+                    queue.push_back(next_pos);
+                }
+            }
+        }
+    }
+
+    pub fn update(&mut self, player_pos: &Vec3) {
+        let chunk_pos = ChunkPos::from_world_pos(player_pos);
+        let local_pos = LocalPos::from_world_pos(player_pos, false);
+
+        if self.prev_pos != chunk_pos {
+            self.update_render_chunks(&chunk_pos);
+            self.prev_pos = chunk_pos;
+        } else {
+            for column in self.columns.values_mut() {
+                column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, true);
+                column.check_vert_chunks_for_render(
+                    chunk_pos.y,
+                    self.surface_y,
+                    self.render_vertical,
+                );
+            }
+        }
+        // add checks if chunk non default by y, don't create neighboor chunks if player doesn't
+        // near chunk borders.
+    }
 }

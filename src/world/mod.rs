@@ -8,7 +8,7 @@ use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::{block::Block, mesh::Mesh},
+    objects::{block::Block},
     world::chunk::{ChunkPos, LocalPos},
 };
 
@@ -17,7 +17,7 @@ pub const CHUNK_HEIGHT: u16 = 256;
 pub const DEF_CHUNK_IDX: i16 = 0;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;
-pub const ACTIVE_VERT_CHUNKS_COUNT: u16 = 2;
+pub const ACTIVE_VERT_CHUNKS_COUNT: u32 = 2;
 
 // TODO
 // 1. refactor renderer to support new world rendering
@@ -74,7 +74,7 @@ impl World {
         chunk.set_block(&block_pos, block);
     }
 
-    pub fn update_render_chunks(&mut self, start_pos: &ChunkPos) {
+    pub fn update_render_chunks(&mut self, start_pos: &ChunkPos, is_lazy: bool) {
         let dirs_horz: [(i32, i32); 8] = [
             (-1, 0),
             (0, -1),
@@ -100,7 +100,7 @@ impl World {
                 let next_pos = ChunkPos::new(nx, start_pos.y, nz);
                 match self.columns.get_mut(&next_pos.column_addr()) {
                     Some(column) => {
-                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, true);
+                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, is_lazy);
                         column.check_vert_chunks_for_render(
                             next_pos.y,
                             self.surface_y,
@@ -122,16 +122,53 @@ impl World {
         }
     }
 
+    fn check_column_with_creation(&mut self, pos: &ChunkPos) {
+        match self.columns.get_mut(&pos.column_addr()) {
+                Some(column) => {
+                    if column.get(&pos.y).is_some() {return;} else {
+                    column.insert(pos.y, Chunk::flat(pos.y, self.surface_y));
+                    }
+                },
+                None => {
+                    self.columns.insert(pos.column_addr(), Column::new(pos.y, Chunk::flat(pos.y, self.surface_y))); 
+                }
+            };
+    }
+
+    fn check_near_chunks_poses(&mut self, is_lazy: bool, pos: &ChunkPos, local_pos: &LocalPos) {
+        let (near_x,near_y,near_z) = local_pos.near_chunk_bounds();
+        // For non-lazy creation - doesn't create new chunks near x & z bounds here - it been created later using
+        // classic rendering
+        if near_x != 0 && is_lazy {
+            let new_pos = ChunkPos::new(pos.x + near_x, pos.y, pos.z);
+            self.check_column_with_creation(&new_pos);    
+        };
+
+        if near_z != 0 && is_lazy {
+            let new_pos = ChunkPos::new(pos.x, pos.y, pos.z + near_z);
+            self.check_column_with_creation(&new_pos);  
+        };
+            
+        // for y check & create every time
+        if near_y != 0 {
+             let new_pos = ChunkPos::new(pos.x, pos.y + near_y, pos.z);
+             self.check_column_with_creation(&new_pos);
+        }
+    }
+
     pub fn update(&mut self, player_pos: &Vec3) {
         let chunk_pos = ChunkPos::from_world_pos(player_pos);
-        let local_pos = LocalPos::from_world_pos(player_pos, false);
+        let local_pos = LocalPos::from_world_pos(player_pos, false); 
+        
+        let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT; 
+        self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
 
         if self.prev_pos != chunk_pos {
-            self.update_render_chunks(&chunk_pos);
+            self.update_render_chunks(&chunk_pos, is_lazy);
             self.prev_pos = chunk_pos;
         } else {
             for column in self.columns.values_mut() {
-                column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, true);
+                column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, is_lazy);
                 column.check_vert_chunks_for_render(
                     chunk_pos.y,
                     self.surface_y,
@@ -139,7 +176,5 @@ impl World {
                 );
             }
         }
-        // add checks if chunk non default by y, don't create neighboor chunks if player doesn't
-        // near chunk borders.
     }
 }

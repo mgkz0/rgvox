@@ -131,8 +131,7 @@ impl LocalPos {
         let y = (pos.y - (chunk_pos.y * height as i32)) as u16;
         Self::new(x, y, z, size, height)
     }
-
-    pub fn near_chunk_bound(v: u16, size: u16) -> i32 {
+    fn check_chunk_bound(v: u16, size: u16) -> i32 {
         if v.abs_diff(size) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
             return 1;
         } else if v.abs_diff(0) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
@@ -140,6 +139,14 @@ impl LocalPos {
         } else {
             return 0;
         }
+    }
+
+    pub fn near_chunk_bounds(&self) -> (i32, i32, i32) {
+        (
+            Self::check_chunk_bound(self.x, self.size),
+            Self::check_chunk_bound(self.y, self.height),
+            Self::check_chunk_bound(self.z, self.size),
+        )
     }
 }
 

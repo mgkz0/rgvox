@@ -12,8 +12,8 @@ use crate::{
     world::chunk::{ChunkPos, LocalPos},
 };
 
-pub const COL_SIZE: u16 = 32;
-pub const CHUNK_HEIGHT: u16 = 64;
+pub const COL_SIZE: u16 = 16;
+pub const CHUNK_HEIGHT: u16 = 256;
 pub const DEF_CHUNK_IDX: i16 = 0;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;

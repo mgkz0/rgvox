@@ -2,7 +2,7 @@ pub mod chunk;
 pub mod column;
 pub mod mc_tables;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use glam::Vec3;
 
@@ -85,7 +85,8 @@ impl World {
             (-1, 1),
             (1, 1),
         ];
-        let mut queue = VecDeque::from([start_pos]);
+        let mut queue = VecDeque::from([*start_pos]);
+        let mut visited: HashSet<ChunkPos> = HashSet::new();
 
         while let Some(pos) = queue.pop_front() {
             for (dx, dz) in dirs_horz {
@@ -113,6 +114,10 @@ impl World {
                         );
                     }
                 };
+                if !visited.contains(&next_pos) {
+                    visited.insert(next_pos);
+                    queue.push_back(next_pos);
+                }
             }
         }
     }

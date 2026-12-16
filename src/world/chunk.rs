@@ -32,7 +32,7 @@ fn interpolate(a: Vec3, b: Vec3, da: f32, db: f32) -> Vec3 {
     a + (b - a) * t
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChunkPos {
     pub x: i32,
     pub y: i32,

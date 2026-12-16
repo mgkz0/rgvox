@@ -16,6 +16,8 @@ pub const COL_SIZE: u16 = 32;
 pub const CHUNK_HEIGHT: u16 = 64;
 pub const DEF_CHUNK_IDX: i16 = 0;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
+pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;
+pub const ACTIVE_VERT_CHUNKS_COUNT: u16 = 2;
 
 // TODO
 // 1. refactor renderer to support new world rendering
@@ -24,8 +26,6 @@ pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 // 4. cleanup world api & add base world gen
 pub struct World {
     pub spawn_pos: Vec3,
-
-    // [0] - horizontal distance, [1] - vertical distance
     render_horizontal: u32,
     render_vertical: u32,
     columns: HashMap<u64, Column>,
@@ -124,6 +124,8 @@ impl World {
 
     pub fn update(&mut self, player_pos: &Vec3) {
         let chunk_pos = ChunkPos::from_world_pos(player_pos);
+        let local_pos = LocalPos::from_world_pos(player_pos, false);
+
         if self.prev_pos != chunk_pos {
             self.update_render_chunks(&chunk_pos);
             self.prev_pos = chunk_pos;

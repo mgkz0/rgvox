@@ -5,7 +5,7 @@ use glam::Vec3;
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
 use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
-use crate::world::{CHUNK_HEIGHT, COL_SIZE};
+use crate::world::{BLOCK_NEAR_CHUNK_BOUND, BLOCKS_NEAR_CHUNK_BOUND, CHUNK_HEIGHT, COL_SIZE};
 
 fn morton_encode(v: i32) -> u64 {
     let mut v = v as u64;
@@ -130,6 +130,16 @@ impl LocalPos {
         let z = (pos.z - (chunk_pos.z * size as i32)) as u16;
         let y = (pos.y - (chunk_pos.y * height as i32)) as u16;
         Self::new(x, y, z, size, height)
+    }
+
+    pub fn near_chunk_bound(v: u16, size: u16) -> i32 {
+        if v.abs_diff(size) <= BLOCKS_NEAR_CHUNK_BOUND {
+            return 1;
+        } else if v.abs_diff(0) <= BLOCKS_NEAR_CHUNK_BOUND {
+            return -1;
+        } else {
+            return 0;
+        }
     }
 }
 

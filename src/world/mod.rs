@@ -15,6 +15,7 @@ use crate::{
 pub const COL_SIZE: u16 = 32;
 pub const CHUNK_HEIGHT: u16 = 64;
 pub const DEF_CHUNK_IDX: i16 = 0;
+pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 
 // TODO
 // 1. refactor renderer to support new world rendering
@@ -29,6 +30,7 @@ pub struct World {
     render_vertical: u32,
     columns: HashMap<u64, Column>,
     prev_pos: ChunkPos,
+    vert_base_chunk_y: i32,
     // now just flat world with fixed surface, add worldgen later
     pub surface_y: i32,
 }
@@ -36,30 +38,31 @@ pub struct World {
 impl World {
     pub fn new(render_horizontal: u32, render_vertical: u32, spawn_pos: Vec3) -> Self {
         let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
-        let spawn_chunk = Chunk::flat(&spawn_chunk_pos, spawn_pos.y as i32);
-        let spawn_column = Column::new(spawn_chunk, &spawn_chunk_pos);
+        let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, spawn_pos.y as i32);
+        let spawn_column = Column::new(spawn_chunk_pos.y, spawn_chunk);
         Self {
             spawn_pos,
             render_horizontal,
             render_vertical,
-            columns: HashMap::from([(spawn_chunk_pos.col_addr(), spawn_column)]),
+            columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
             surface_y: spawn_pos.y as i32,
-            prev_pos: spawn_chunk_pos
+            prev_pos: spawn_chunk_pos,
+            vert_base_chunk_y: spawn_chunk_pos.y,
         }
     }
 
     pub fn get_chunk(&self, chunk_pos: &ChunkPos) -> Option<&Chunk> {
-        let Some(col) = self.columns.get(&chunk_pos.col_addr()) else {
+        let Some(col) = self.columns.get(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get(chunk_pos)
+        col.get(&chunk_pos.y)
     }
 
     pub fn get_mut_chunk(&mut self, chunk_pos: &ChunkPos) -> Option<&mut Chunk> {
-        let Some(col) = self.columns.get_mut(&chunk_pos.col_addr()) else {
+        let Some(col) = self.columns.get_mut(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get_mut(chunk_pos)
+        col.get_mut(&chunk_pos.y)
     }
 
     pub fn set_block(&mut self, pos: &Vec3, block: &Block) {
@@ -70,8 +73,6 @@ impl World {
         };
         chunk.set_block(&block_pos, block);
     }
-
-    fn check_vert_chunks_for_render(&self) {}
 
     pub fn update_render_chunks(&mut self, start_pos: &ChunkPos) {
         let dirs_horz: [(i32, i32); 8] = [
@@ -96,27 +97,22 @@ impl World {
                     continue;
                 }
                 let next_pos = ChunkPos::new(nx, start_pos.y, nz);
-                match self.columns.get_mut(&next_pos.col_addr()) {
+                match self.columns.get_mut(&next_pos.column_addr()) {
                     Some(column) => {
-                        match column.get_mut(&next_pos) {
-                            Some(chunk) => {
-                                if chunk.mesh.is_none() || chunk.is_dirty {
-                                    chunk.mesh = Some(chunk.get_chunk_mesh());
-                                }
-                            }
-                            None => {
-                                column.push_front(Chunk::flat(&next_pos, self.surface_y));
-                            }
-                        };
+                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, true);
+                        column.check_vert_chunks_for_render(
+                            next_pos.y,
+                            self.surface_y,
+                            self.render_vertical,
+                        );
                     }
                     None => {
                         self.columns.insert(
-                            next_pos.col_addr(),
-                            Column::new(Chunk::flat(&next_pos, self.surface_y), &next_pos),
+                            next_pos.column_addr(),
+                            Column::new(next_pos.y, Chunk::flat(next_pos.y, self.surface_y)),
                         );
                     }
                 };
-                // TODO add checks for vert chunks here,
             }
         }
     }
@@ -127,9 +123,16 @@ impl World {
             self.update_render_chunks(&chunk_pos);
             self.prev_pos = chunk_pos;
         } else {
-            for col in &mut self.columns {
-                // TODO add checks for dirty/non-mesh chunks here
+            for column in self.columns.values_mut() {
+                column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, true);
+                column.check_vert_chunks_for_render(
+                    chunk_pos.y,
+                    self.surface_y,
+                    self.render_vertical,
+                );
             }
         }
+        // add checks if chunk non default by y, don't create neighboor chunks if player doesn't
+        // near chunk borders.
     }
 }

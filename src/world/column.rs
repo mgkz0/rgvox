@@ -1,37 +1,61 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::world::chunk::{Chunk, ChunkPos};
 
 pub struct Column {
-    chunks: VecDeque<Chunk>,
-    base: i32,
+    chunks: HashMap<i32, Chunk>,
 }
 
 impl Column {
-    pub fn new(chunk: Chunk, pos: &ChunkPos) -> Self {
+    pub fn new(y: i32, chunk: Chunk) -> Self {
         Self {
-            chunks: VecDeque::from([chunk]),
-            base: pos.y,
+            chunks: HashMap::from([(y, chunk)]),
         }
     }
-    pub fn chunk_addr(&self, pos: &ChunkPos) -> usize {
-        (pos.y - self.base) as usize
+    pub fn get(&self, y: &i32) -> Option<&Chunk> {
+        self.chunks.get(y)
     }
 
-    pub fn get(&self, pos: &ChunkPos) -> Option<&Chunk> {
-        self.chunks.get(self.chunk_addr(pos))
+    pub fn get_mut(&mut self, y: &i32) -> Option<&mut Chunk> {
+        self.chunks.get_mut(y)
     }
 
-    pub fn get_mut(&mut self, pos: &ChunkPos) -> Option<&mut Chunk> {
-        self.chunks.get_mut(self.chunk_addr(pos))
+    pub fn insert(&mut self, y: i32, chunk: Chunk) {
+        self.chunks.insert(y, chunk);
     }
 
-    pub fn push_front(&mut self, chunk: Chunk) {
-        self.chunks.push_front(chunk);
-        self.base -= 1;
+    pub fn chunk_chunk_for_render(&mut self, y: i32, surface_y: i32, with_creation: bool) {
+        match self.get_mut(&y) {
+            Some(chunk) => {
+                if chunk.mesh.is_none() || chunk.is_dirty {
+                    chunk.build_chunk_mesh();
+                } else {
+                    return;
+                }
+            }
+            None => {
+                if with_creation {
+                    self.insert(y, Chunk::flat(y, surface_y));
+                } else {
+                    return;
+                }
+            }
+        };
     }
 
-    pub fn push_back(&mut self, chunk: Chunk) {
-        self.chunks.push_back(chunk);
+    pub fn check_vert_chunks_for_render(&mut self, y: i32, surface_y: i32, render_vertical: u32) {
+        let dirs_vert: [i32; 2] = [1, -1];
+        let mut queue = VecDeque::from([y]);
+
+        while let Some(y) = queue.pop_front() {
+            for dy in dirs_vert {
+                let ny = y + dy;
+                if (ny - y).abs() as u32 > render_vertical {
+                    continue;
+                };
+                // for vertical chunks don't create new chunks if didn't exits
+                self.chunk_chunk_for_render(y, surface_y, false);
+            }
+        }
     }
 }

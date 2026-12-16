@@ -7,7 +7,7 @@ use crate::objects::mesh::{Mesh, V};
 use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
 use crate::world::{CHUNK_HEIGHT, COL_SIZE};
 
-fn spread(v: i32) -> u64 {
+fn morton_encode(v: i32) -> u64 {
     let mut v = v as u64;
     v = (v | (v << 16)) & 0x0000_FFFF_0000_FFFF;
     v = (v | (v << 8)) & 0x00FF_00FF_00FF_00FF;
@@ -15,6 +15,16 @@ fn spread(v: i32) -> u64 {
     v = (v | (v << 2)) & 0x3333_3333_3333_3333;
     v = (v | (v << 1)) & 0x5555_5555_5555_5555;
     v
+}
+
+fn morton_decode(v: u64) -> i32 {
+    let mut v = v & 0x5555_5555_5555_5555;
+    v = (v | (v >> 1)) & 0x3333_3333_3333_3333;
+    v = (v | (v >> 2)) & 0x0F0F_0F0F_0F0F_0F0F;
+    v = (v | (v >> 4)) & 0x00FF_00FF_00FF_00FF;
+    v = (v | (v >> 8)) & 0x0000_FFFF_0000_FFFF;
+    v = (v | (v >> 16)) & 0x0000_0000_FFFF_FFFF;
+    v as i32
 }
 
 fn interpolate(a: Vec3, b: Vec3, da: f32, db: f32) -> Vec3 {
@@ -40,8 +50,14 @@ impl ChunkPos {
         Self::new(x, y, z)
     }
 
-    pub fn col_addr(&self) -> u64 {
-        spread(self.x) + spread(self.y) << 1
+    pub fn column_addr(&self) -> u64 {
+        morton_encode(self.x) + morton_encode(self.z) << 1
+    }
+
+    pub fn from_column_addr(addr: u64, y: i32) -> Self {
+        let x = morton_decode(addr);
+        let z = morton_decode(addr >> 1);
+        Self::new(x, y, z)
     }
 
     pub fn neighboors_x_z(&self) -> [ChunkPos; 4] {
@@ -151,15 +167,15 @@ impl Chunk {
         }
     }
 
-    pub fn flat(pos: &ChunkPos, surface_y: i32) -> Self {
+    pub fn flat(y: i32, surface_y: i32) -> Self {
         let mut chunk = Self::empty();
         for (addr, d) in chunk.density.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
-            let world_y = pos.y * COL_SIZE as i32 + loc_pos.y as i32;
+            let world_y = y * COL_SIZE as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
-        chunk.mesh = Some(chunk.get_chunk_mesh());
+        chunk.build_chunk_mesh();
         chunk
     }
 
@@ -192,14 +208,14 @@ impl Chunk {
         vals
     }
 
-    pub fn get_chunk_mesh(&self) -> Mesh {
+    pub fn build_chunk_mesh(&mut self) {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
         let range = 0..(CHUNK_HEIGHT * COL_SIZE * COL_SIZE) as usize;
         for addr in range {
             let pos = LocalPos::from_addr(addr, false);
             self.polygonize_cell(pos, &mut mesh);
         }
-        mesh
+        self.mesh = Some(mesh);
     }
 
     fn polygonize_cell(&self, b_pos: LocalPos, mesh: &mut Mesh) {

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use glam::{EulerRot, Mat4, Vec3};
 
 use crate::objects::mesh::Mesh;
@@ -11,14 +13,14 @@ pub mod ubo;
 
 // Game Object
 pub struct GO {
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub pos: Vec3,
     pub rot: Vec3,
     pub scale: Vec3,
 }
 
 impl GO {
-    pub fn new(mesh: Mesh, pos: Vec3, rot: Vec3, scale: Vec3) -> Self {
+    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3) -> Self {
         Self {
             mesh,
             pos,

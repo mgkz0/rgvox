@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use glam::Vec3;
 
@@ -75,6 +76,10 @@ impl ChunkPos {
             ChunkPos::new(self.x, self.y - 1, self.z),
             ChunkPos::new(self.x, self.y + 1, self.z),
         ]
+    }
+
+    pub fn to_vec3(&self) -> Vec3 {
+        Vec3::new(self.x as f32, self.y as f32, self.z as f32)
     }
 }
 
@@ -161,7 +166,7 @@ const DENSITY_HEIGHT: u16 = 257;
 const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
 
 pub struct Chunk {
-    pub mesh: Option<Mesh>,
+    pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
     pub density: Box<[i8; DENSITY_LEN]>,
     blocks: HashMap<usize, u16>,
@@ -180,7 +185,7 @@ impl Chunk {
             blocks: HashMap::new(),
             block_meta: HashMap::new(),
             is_dirty: false,
-            mesh: None,
+            mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
         }
     }
 
@@ -232,7 +237,7 @@ impl Chunk {
             let pos = LocalPos::from_addr(addr, false);
             self.polygonize_cell(pos, &mut mesh);
         }
-        self.mesh = Some(mesh);
+        self.mesh = Arc::new(mesh);
     }
 
     fn polygonize_cell(&self, b_pos: LocalPos, mesh: &mut Mesh) {

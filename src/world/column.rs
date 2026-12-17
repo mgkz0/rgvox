@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::world::chunk::{Chunk, ChunkPos};
 
 pub struct Column {
-    chunks: HashMap<i32, Chunk>,
+    pub chunks: HashMap<i32, Chunk>,
 }
 
 impl Column {
@@ -27,7 +27,7 @@ impl Column {
     pub fn chunk_chunk_for_render(&mut self, y: i32, surface_y: i32, with_creation: bool) {
         match self.get_mut(&y) {
             Some(chunk) => {
-                if chunk.mesh.is_none() || chunk.is_dirty {
+                if chunk.is_dirty {
                     chunk.build_chunk_mesh();
                 } else {
                     return;

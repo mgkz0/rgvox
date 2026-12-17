@@ -2,13 +2,16 @@ pub mod chunk;
 pub mod column;
 pub mod mc_tables;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::block::Block,
+    objects::{GO, block::Block},
     world::chunk::{ChunkPos, LocalPos},
 };
 
@@ -181,5 +184,18 @@ impl World {
                 );
             }
         }
+    }
+
+    pub fn chunk_objects(&self) -> impl Iterator<Item = GO> + '_ {
+        self.columns.iter().flat_map(|(addr, column)| {
+            column.chunks.iter().map(|(y, chunk)| {
+                GO::new(
+                    chunk.mesh.clone(),
+                    ChunkPos::from_column_addr(*addr, *y).to_vec3(),
+                    Vec3::ZERO,
+                    Vec3::ONE,
+                )
+            })
+        })
     }
 }

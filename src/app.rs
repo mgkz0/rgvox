@@ -52,7 +52,7 @@ impl ApplicationHandler for App {
                 .unwrap(),
         );
         self.backend
-            .init_from_runtime(&window, &self.objects, &self.camera)
+            .init_from_runtime(&window, &self.world.chunk_objects(), &self.player.camera)
             .unwrap();
         self.window = Some(window);
     }
@@ -71,13 +71,14 @@ impl ApplicationHandler for App {
                 self.last_frame = now;
                 self.update_camera(dt.min(0.05));
                 self.backend.draw(
-                    &self.objects,
-                    &self.camera,
+                    &self.world.chunk_objects(),
+                    &self.player.camera,
                     self.window.as_ref().unwrap().inner_size(),
                 );
             }
             WindowEvent::Resized(size) => {
-                self.backend.resize(size, &self.objects, &self.camera);
+                self.backend
+                    .resize(size, &self.world.chunk_objects(), &self.player.camera);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {

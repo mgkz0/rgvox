@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use glam::Vec3;
 
@@ -76,6 +77,10 @@ impl ChunkPos {
             ChunkPos::new(self.x, self.y + 1, self.z),
         ]
     }
+
+    pub fn to_vec3(&self) -> Vec3 {
+        Vec3::new(self.x as f32, self.y as f32, self.z as f32)
+    }
 }
 
 pub struct LocalPos {
@@ -97,12 +102,13 @@ impl LocalPos {
         }
     }
 
-    pub fn area(&self) -> u16 {
-        self.size * self.size
+    pub fn area(&self) -> usize {
+        self.size as usize * self.size as usize
     }
 
     pub fn addr(&self) -> usize {
-        (self.y * self.area() + self.z * self.size + self.x) as usize
+        (self.y as usize * self.area() + self.z as usize * self.size as usize + self.x as usize)
+            as usize
     }
 
     fn sizes(is_density: bool) -> (u16, u16) {
@@ -161,7 +167,7 @@ const DENSITY_HEIGHT: u16 = 257;
 const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
 
 pub struct Chunk {
-    pub mesh: Option<Mesh>,
+    pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
     pub density: Box<[i8; DENSITY_LEN]>,
     blocks: HashMap<usize, u16>,
@@ -180,7 +186,7 @@ impl Chunk {
             blocks: HashMap::new(),
             block_meta: HashMap::new(),
             is_dirty: false,
-            mesh: None,
+            mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
         }
     }
 
@@ -227,12 +233,12 @@ impl Chunk {
 
     pub fn build_chunk_mesh(&mut self) {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
-        let range = 0..(CHUNK_HEIGHT * COL_SIZE * COL_SIZE) as usize;
+        let range = 0..(CHUNK_HEIGHT as usize * COL_SIZE as usize * COL_SIZE as usize) as usize;
         for addr in range {
             let pos = LocalPos::from_addr(addr, false);
             self.polygonize_cell(pos, &mut mesh);
         }
-        self.mesh = Some(mesh);
+        self.mesh = Arc::new(mesh);
     }
 
     fn polygonize_cell(&self, b_pos: LocalPos, mesh: &mut Mesh) {

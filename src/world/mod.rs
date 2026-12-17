@@ -2,13 +2,16 @@ pub mod chunk;
 pub mod column;
 pub mod mc_tables;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::{block::Block},
+    objects::{GO, block::Block},
     world::chunk::{ChunkPos, LocalPos},
 };
 
@@ -20,8 +23,8 @@ pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;
 pub const ACTIVE_VERT_CHUNKS_COUNT: u32 = 2;
 
 // TODO
-// 1. refactor renderer to support new world rendering
-// 2. add chunk rendering
+// 1. integrate renderer with world chunk rendering methods
+// 2. add task based chunks render methods calling
 // 3. add dynamic chunk loading
 // 4. cleanup world api & add base world gen
 pub struct World {
@@ -124,43 +127,48 @@ impl World {
 
     fn check_column_with_creation(&mut self, pos: &ChunkPos) {
         match self.columns.get_mut(&pos.column_addr()) {
-                Some(column) => {
-                    if column.get(&pos.y).is_some() {return;} else {
+            Some(column) => {
+                if column.get(&pos.y).is_some() {
+                    return;
+                } else {
                     column.insert(pos.y, Chunk::flat(pos.y, self.surface_y));
-                    }
-                },
-                None => {
-                    self.columns.insert(pos.column_addr(), Column::new(pos.y, Chunk::flat(pos.y, self.surface_y))); 
                 }
-            };
+            }
+            None => {
+                self.columns.insert(
+                    pos.column_addr(),
+                    Column::new(pos.y, Chunk::flat(pos.y, self.surface_y)),
+                );
+            }
+        };
     }
 
     fn check_near_chunks_poses(&mut self, is_lazy: bool, pos: &ChunkPos, local_pos: &LocalPos) {
-        let (near_x,near_y,near_z) = local_pos.near_chunk_bounds();
+        let (near_x, near_y, near_z) = local_pos.near_chunk_bounds();
         // For non-lazy creation - doesn't create new chunks near x & z bounds here - it been created later using
         // classic rendering
         if near_x != 0 && is_lazy {
             let new_pos = ChunkPos::new(pos.x + near_x, pos.y, pos.z);
-            self.check_column_with_creation(&new_pos);    
+            self.check_column_with_creation(&new_pos);
         };
 
         if near_z != 0 && is_lazy {
             let new_pos = ChunkPos::new(pos.x, pos.y, pos.z + near_z);
-            self.check_column_with_creation(&new_pos);  
+            self.check_column_with_creation(&new_pos);
         };
-            
+
         // for y check & create every time
         if near_y != 0 {
-             let new_pos = ChunkPos::new(pos.x, pos.y + near_y, pos.z);
-             self.check_column_with_creation(&new_pos);
+            let new_pos = ChunkPos::new(pos.x, pos.y + near_y, pos.z);
+            self.check_column_with_creation(&new_pos);
         }
     }
 
     pub fn update(&mut self, player_pos: &Vec3) {
         let chunk_pos = ChunkPos::from_world_pos(player_pos);
-        let local_pos = LocalPos::from_world_pos(player_pos, false); 
-        
-        let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT; 
+        let local_pos = LocalPos::from_world_pos(player_pos, false);
+
+        let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
 
         if self.prev_pos != chunk_pos {
@@ -176,5 +184,21 @@ impl World {
                 );
             }
         }
+    }
+
+    pub fn chunk_objects(&self) -> Vec<GO> {
+        self.columns
+            .iter()
+            .flat_map(|(addr, column)| {
+                column.chunks.iter().map(|(y, chunk)| {
+                    GO::new(
+                        chunk.mesh.clone(),
+                        ChunkPos::from_column_addr(*addr, *y).to_vec3(),
+                        Vec3::ZERO,
+                        Vec3::ONE,
+                    )
+                })
+            })
+            .collect()
     }
 }

@@ -103,7 +103,7 @@ impl World {
                 let next_pos = ChunkPos::new(nx, start_pos.y, nz);
                 match self.columns.get_mut(&next_pos.column_addr()) {
                     Some(column) => {
-                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, is_lazy);
+                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, !is_lazy);
                         column.check_vert_chunks_for_render(
                             next_pos.y,
                             self.surface_y,
@@ -170,7 +170,7 @@ impl World {
 
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
-
+        println!("lazy: {}", is_lazy);
         if self.prev_pos != chunk_pos {
             self.update_render_chunks(&chunk_pos, is_lazy);
             self.prev_pos = chunk_pos;

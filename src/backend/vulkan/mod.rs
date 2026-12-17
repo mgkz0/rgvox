@@ -9,7 +9,7 @@ pub mod surface;
 
 use crate::backend::vulkan::renderer::VulkanRenderer;
 use crate::backend::{GraphicsBackend, GraphicsError};
-use crate::objects::Object;
+use crate::objects::GO;
 use crate::objects::camera::Camera;
 use crate::objects::ubo::UBO;
 use std::sync::Arc;
@@ -53,7 +53,7 @@ impl GraphicsBackend for VulkanBackend {
     fn init_from_runtime(
         &mut self,
         window: &Arc<Window>,
-        objects: &[Object],
+        objects: &[GO],
         camera: &Camera,
     ) -> Result<(), GraphicsError> {
         //TODO add error handling for potential panics
@@ -79,7 +79,7 @@ impl GraphicsBackend for VulkanBackend {
         Ok(())
     }
 
-    fn resize(&mut self, size: PhysicalSize<u32>, objects: &[Object], camera: &Camera) {
+    fn resize(&mut self, size: PhysicalSize<u32>, objects: &[GO], camera: &Camera) {
         self.renderer.as_mut().unwrap().recreate(
             size,
             self.surface.as_ref().unwrap().clone(),
@@ -89,7 +89,7 @@ impl GraphicsBackend for VulkanBackend {
         self.set_buffers(objects, camera);
     }
 
-    fn draw(&mut self, objects: &[Object], camera: &Camera, size: PhysicalSize<u32>) {
+    fn draw(&mut self, objects: &[GO], camera: &Camera, size: PhysicalSize<u32>) {
         let (image_idx, suboptimal, acquire_future) = match swapchain::acquire_next_image(
             self.renderer.as_ref().unwrap().swapchain.clone(),
             None,

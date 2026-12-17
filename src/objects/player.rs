@@ -26,7 +26,7 @@ pub struct Player {
     pub pos: Vec3,
     pub rot: Vec3,
     is_running: bool,
-    camera: Camera,
+    pub camera: Camera,
     speed: f32,
     run_modif: f32,
     height: f32,

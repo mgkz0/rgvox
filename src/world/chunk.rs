@@ -102,12 +102,13 @@ impl LocalPos {
         }
     }
 
-    pub fn area(&self) -> u16 {
-        self.size * self.size
+    pub fn area(&self) -> usize {
+        self.size as usize * self.size as usize
     }
 
     pub fn addr(&self) -> usize {
-        (self.y * self.area() + self.z * self.size + self.x) as usize
+        (self.y as usize * self.area() + self.z as usize * self.size as usize + self.x as usize)
+            as usize
     }
 
     fn sizes(is_density: bool) -> (u16, u16) {
@@ -232,7 +233,7 @@ impl Chunk {
 
     pub fn build_chunk_mesh(&mut self) {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
-        let range = 0..(CHUNK_HEIGHT * COL_SIZE * COL_SIZE) as usize;
+        let range = 0..(CHUNK_HEIGHT as usize * COL_SIZE as usize * COL_SIZE as usize) as usize;
         for addr in range {
             let pos = LocalPos::from_addr(addr, false);
             self.polygonize_cell(pos, &mut mesh);

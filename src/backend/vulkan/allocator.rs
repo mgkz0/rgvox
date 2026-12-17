@@ -1,6 +1,6 @@
 use crate::{
     backend::vulkan::VulkanBackend,
-    objects::{Object, camera::Camera, ubo::UBO},
+    objects::{GO, camera::Camera, ubo::UBO},
 };
 use std::sync::Arc;
 use vulkano::{
@@ -24,9 +24,9 @@ impl VulkanBackend {
         Arc::new(StandardMemoryAllocator::new_default(device.clone()))
     }
 
-    pub fn get_gpu_buffer<T>(&self, data: Vec<T>, usage: BufferUsage) -> Subbuffer<[T]>
+    pub fn get_gpu_buffer<T>(&self, data: &[T], usage: BufferUsage) -> Subbuffer<[T]>
     where
-        T: BufferContents,
+        T: BufferContents + Copy,
     {
         let allocator = self.mem_allocator.as_ref().expect("No allocator");
         let create_info = BufferCreateInfo {
@@ -38,18 +38,24 @@ impl VulkanBackend {
                 | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
             ..Default::default()
         };
-        Buffer::from_iter(allocator.clone(), create_info, alloc_info, data).unwrap()
+        Buffer::from_iter(
+            allocator.clone(),
+            create_info,
+            alloc_info,
+            data.iter().copied(),
+        )
+        .unwrap()
     }
 
-    pub fn get_uniform_buffer(&self, object: &Object, camera: &Camera) -> Subbuffer<[UBO]> {
+    pub fn get_uniform_buffer(&self, object: &GO, camera: &Camera) -> Subbuffer<[UBO]> {
         let extent = self.renderer.as_ref().unwrap().swapchain.image_extent();
         let aspect_ratio = extent[0] as f32 / extent[1] as f32;
         let ubo = UBO::new(
-            object.transform.matrix(),
-            camera.view_matrix(),
-            camera.proj_matrix(aspect_ratio),
+            object.model_mat(),
+            camera.view_mat(),
+            camera.proj_mat(aspect_ratio),
         );
-        self.get_gpu_buffer(vec![ubo], BufferUsage::UNIFORM_BUFFER)
+        self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER)
     }
 
     pub fn create_command_buffer_allocator(&self) -> Arc<StandardCommandBufferAllocator> {
@@ -94,7 +100,7 @@ impl VulkanBackend {
 
     pub fn get_objects_buffers(
         &mut self,
-        objects: &[Object],
+        objects: &[GO],
         camera: &Camera,
     ) -> (Vec<Arc<PrimaryAutoCommandBuffer>>, Vec<Subbuffer<[UBO]>>) {
         let mut command_buffers: Vec<Arc<PrimaryAutoCommandBuffer>> = Vec::new();
@@ -156,13 +162,13 @@ impl VulkanBackend {
         (command_buffers, uniform_buffers)
     }
 
-    pub fn set_buffers(&mut self, objects: &[Object], camera: &Camera) {
+    pub fn set_buffers(&mut self, objects: &[GO], camera: &Camera) {
         let (c_buffers, u_buffers) = self.get_objects_buffers(objects, camera);
         self.command_buffers = c_buffers;
         self.uniform_buffers = u_buffers;
     }
 
-    pub fn update_uniform_buffers(&self, objects: &[Object], camera: &Camera, image_idx: usize) {
+    pub fn update_uniform_buffers(&self, objects: &[GO], camera: &Camera, image_idx: usize) {
         let extent = self.renderer.as_ref().unwrap().swapchain.image_extent();
         let aspect_ratio = extent[0] as f32 / extent[1] as f32;
 
@@ -170,9 +176,9 @@ impl VulkanBackend {
             let buffer_idx = image_idx * objects.len() + object_idx;
 
             let ubo = UBO::new(
-                object.transform.matrix(),
-                camera.view_matrix(),
-                camera.proj_matrix(aspect_ratio),
+                object.model_mat(),
+                camera.view_mat(),
+                camera.proj_mat(aspect_ratio),
             );
 
             let mut buffer = self.uniform_buffers[buffer_idx].write().unwrap();

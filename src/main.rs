@@ -3,15 +3,17 @@ pub mod backend;
 pub mod objects;
 pub mod world;
 
+use std::sync::Arc;
+
 use crate::app::App;
 use crate::objects::{
-    Object,
+    GO,
     mesh::{Mesh, V},
 };
 use glam::Vec3;
 use winit::event_loop::EventLoop;
 
-pub fn build_cube(pos: Vec3) -> Object {
+pub fn build_cube(pos: Vec3) -> GO {
     let vertices = vec![
         // Front (+Z)
         V::new(Vec3::new(-0.5, -0.5, 0.5), Vec3::new(1.0, 0.0, 0.0)),
@@ -37,20 +39,11 @@ pub fn build_cube(pos: Vec3) -> Object {
 
     let mesh = Mesh::new(vertices, Some(indices));
 
-    Object::new(mesh, pos, Vec3::ONE, Vec3::ONE, None)
+    GO::new(Arc::new(mesh), pos, Vec3::ONE, Vec3::ONE)
 }
 
 pub fn main() {
     let event_loop = EventLoop::new().unwrap();
     let mut app = App::new_vulkan("Engine".to_string(), 1280, 720, &event_loop);
-    let cube1 = build_cube(Vec3::new(0.0, 0.0, -3.0));
-    let cube2 = build_cube(Vec3::new(2.0, 0.0, -3.0));
-    let cube3 = build_cube(Vec3::new(-2.0, 0.0, -3.0));
-    let cube4 = build_cube(Vec3::new(10.0, 0.0, -3.0));
-    app.objects.push(cube1);
-    app.objects.push(cube2);
-    app.objects.push(cube3);
-    app.objects.push(cube4);
-
     event_loop.run_app(&mut app).unwrap();
 }

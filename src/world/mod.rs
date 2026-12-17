@@ -186,16 +186,19 @@ impl World {
         }
     }
 
-    pub fn chunk_objects(&self) -> impl Iterator<Item = GO> + '_ {
-        self.columns.iter().flat_map(|(addr, column)| {
-            column.chunks.iter().map(|(y, chunk)| {
-                GO::new(
-                    chunk.mesh.clone(),
-                    ChunkPos::from_column_addr(*addr, *y).to_vec3(),
-                    Vec3::ZERO,
-                    Vec3::ONE,
-                )
+    pub fn chunk_objects(&self) -> Vec<GO> {
+        self.columns
+            .iter()
+            .flat_map(|(addr, column)| {
+                column.chunks.iter().map(|(y, chunk)| {
+                    GO::new(
+                        chunk.mesh.clone(),
+                        ChunkPos::from_column_addr(*addr, *y).to_vec3(),
+                        Vec3::ZERO,
+                        Vec3::ONE,
+                    )
+                })
             })
-        })
+            .collect()
     }
 }

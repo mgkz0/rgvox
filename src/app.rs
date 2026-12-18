@@ -51,6 +51,7 @@ impl ApplicationHandler for App {
                 )
                 .unwrap(),
         );
+        self.world.update(&self.player.pos);
         self.backend
             .init_from_runtime(&window, &self.world.chunk_objects(), &self.player.camera)
             .unwrap();
@@ -69,6 +70,7 @@ impl ApplicationHandler for App {
                 let now = Instant::now();
                 let dt = now.duration_since(self.last_frame).as_secs_f32();
                 self.last_frame = now;
+                self.world.update(&self.player.pos);
                 self.update_camera(dt.min(0.05));
                 self.backend.draw(
                     &self.world.chunk_objects(),
@@ -135,7 +137,7 @@ impl App {
                 spawn_pos,
                 DEFAULT_PLAYER_ROT,
                 2.0,
-                DEFAULT_PLAYER_SPEED,
+                DEFAULT_PLAYER_SPEED * 10.0,
                 DEFAULT_PLAYER_RUN_MODIF,
                 None,
                 ViewMode::FirstPerson,

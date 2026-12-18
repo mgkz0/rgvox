@@ -52,7 +52,7 @@ impl ChunkPos {
     }
 
     pub fn column_addr(&self) -> u64 {
-        morton_encode(self.x) + morton_encode(self.z) << 1
+        morton_encode(self.x) | morton_encode(self.z) << 1
     }
 
     pub fn from_column_addr(addr: u64, y: i32) -> Self {
@@ -79,20 +79,24 @@ impl ChunkPos {
     }
 
     pub fn to_vec3(&self) -> Vec3 {
-        Vec3::new(self.x as f32, self.y as f32, self.z as f32)
+        Vec3::new(
+            (self.x * COL_SIZE as i32) as f32,
+            (self.y * CHUNK_HEIGHT as i32) as f32,
+            (self.z * COL_SIZE as i32) as f32,
+        )
     }
 }
 
 pub struct LocalPos {
-    size: u16,
-    height: u16,
-    pub x: u16,
-    pub y: u16,
-    pub z: u16,
+    size: u32,
+    height: u32,
+    pub x: u32,
+    pub y: u32,
+    pub z: u32,
 }
 
 impl LocalPos {
-    pub fn new(x: u16, y: u16, z: u16, size: u16, height: u16) -> Self {
+    pub fn new(x: u32, y: u32, z: u32, size: u32, height: u32) -> Self {
         Self {
             size,
             height,
@@ -111,17 +115,17 @@ impl LocalPos {
             as usize
     }
 
-    fn sizes(is_density: bool) -> (u16, u16) {
+    fn sizes(is_density: bool) -> (u32, u32) {
         let (size, height) = match is_density {
             true => (DENSITY_SIZE, DENSITY_HEIGHT),
             false => (COL_SIZE, CHUNK_HEIGHT),
         };
-        (size, height)
+        (size as u32, height as u32)
     }
 
     pub fn from_addr(addr: usize, is_density: bool) -> Self {
         let (size, height) = Self::sizes(is_density);
-        let addr = addr as u16;
+        let addr = addr as u32;
         let y = addr / (size * size);
         let x = addr % size;
         let z = (addr / size) % size;
@@ -132,12 +136,12 @@ impl LocalPos {
         let (size, height) = Self::sizes(is_density);
         let chunk_pos = ChunkPos::from_world_pos(pos);
         let pos = pos.floor().as_ivec3();
-        let x = (pos.x - (chunk_pos.x * size as i32)) as u16;
-        let z = (pos.z - (chunk_pos.z * size as i32)) as u16;
-        let y = (pos.y - (chunk_pos.y * height as i32)) as u16;
+        let x = (pos.x - (chunk_pos.x * size as i32)) as u32;
+        let z = (pos.z - (chunk_pos.z * size as i32)) as u32;
+        let y = (pos.y - (chunk_pos.y * height as i32)) as u32;
         Self::new(x, y, z, size, height)
     }
-    fn check_chunk_bound(v: u16, size: u16) -> i32 {
+    fn check_chunk_bound(v: u32, size: u32) -> i32 {
         if v.abs_diff(size) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
             return 1;
         } else if v.abs_diff(0) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
@@ -162,8 +166,8 @@ const META_FLAG: u16 = 1 << 15;
 const BLOCK_ID_MASK: u16 = !META_FLAG;
 
 // DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
-const DENSITY_SIZE: u16 = 17;
-const DENSITY_HEIGHT: u16 = 257;
+const DENSITY_SIZE: u32 = 17;
+const DENSITY_HEIGHT: u32 = 257;
 const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
 
 pub struct Chunk {
@@ -194,7 +198,7 @@ impl Chunk {
         let mut chunk = Self::empty();
         for (addr, d) in chunk.density.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
-            let world_y = y * COL_SIZE as i32 + loc_pos.y as i32;
+            let world_y = y * DENSITY_HEIGHT as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }

@@ -43,19 +43,24 @@ impl Column {
         };
     }
 
-    pub fn check_vert_chunks_for_render(&mut self, y: i32, surface_y: i32, render_vertical: u32) {
+    pub fn check_vert_chunks_for_render(
+        &mut self,
+        start_y: i32,
+        surface_y: i32,
+        render_vertical: u32,
+    ) {
         let dirs_vert: [i32; 2] = [1, -1];
-        let mut queue = VecDeque::from([y]);
+        let mut queue = VecDeque::from([start_y]);
         let mut visited: HashSet<i32> = HashSet::new();
 
         while let Some(y) = queue.pop_front() {
             for dy in dirs_vert {
                 let ny = y + dy;
-                if (ny - y).abs() as u32 > render_vertical {
+                if (ny - start_y).abs() as u32 > render_vertical {
                     continue;
                 };
                 // for vertical chunks don't create new chunks if didn't exits
-                self.chunk_chunk_for_render(y, surface_y, false);
+                self.chunk_chunk_for_render(ny, surface_y, false);
 
                 if !visited.contains(&ny) {
                     visited.insert(ny);

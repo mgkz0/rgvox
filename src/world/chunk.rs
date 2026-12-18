@@ -6,7 +6,7 @@ use glam::Vec3;
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
 use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
-use crate::world::{CHUNK_HEIGHT, COL_SIZE, LAZY_BLOCKS_NEAR_CHUNK_BOUND};
+use crate::world::*;
 
 fn morton_encode(v: i32) -> u64 {
     let mut v = v as u64;
@@ -160,16 +160,6 @@ impl LocalPos {
     }
 }
 
-// Block encodings: 1 bit of blocks - if 1 that mean that block have meta, if 0 that mean they not.
-// Other 15 bits just block_id. Block meta optional, by default blocks don't have a meta mappings.
-const META_FLAG: u16 = 1 << 15;
-const BLOCK_ID_MASK: u16 = !META_FLAG;
-
-// DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
-const DENSITY_SIZE: u32 = 17;
-const DENSITY_HEIGHT: u32 = 257;
-const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
-
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
@@ -222,6 +212,7 @@ impl Chunk {
         } else {
             self.blocks.insert(pos.addr(), block.id & BLOCK_ID_MASK);
         }
+        self.is_dirty = true;
     }
 
     fn get_density_corners(&self, pos: &LocalPos) -> [i8; 8] {

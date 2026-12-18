@@ -80,49 +80,27 @@ impl World {
     }
 
     pub fn update_render_chunks(&mut self, start_pos: &ChunkPos, is_lazy: bool) {
-        let dirs_horz: [(i32, i32); 8] = [
-            (-1, 0),
-            (0, -1),
-            (1, 0),
-            (0, 1),
-            (-1, -1),
-            (1, -1),
-            (-1, 1),
-            (1, 1),
-        ];
-        let mut queue = VecDeque::from([*start_pos]);
-        let mut visited: HashSet<ChunkPos> = HashSet::new();
+        let r = self.render_horizontal as i32;
+        for dx in -r..=r {
+            for dz in -r..=r {
+                let pos = ChunkPos::new(start_pos.x + dx, start_pos.y, start_pos.z + dz);
 
-        while let Some(pos) = queue.pop_front() {
-            for (dx, dz) in dirs_horz {
-                let nx = pos.x + dx;
-                let nz = pos.z + dz;
-                if (nx - start_pos.x).abs() as u32 > self.render_horizontal
-                    || (nz - start_pos.z).abs() as u32 > self.render_horizontal
-                {
-                    continue;
-                }
-                let next_pos = ChunkPos::new(nx, start_pos.y, nz);
-                match self.columns.get_mut(&next_pos.column_addr()) {
+                match self.columns.get_mut(&pos.column_addr()) {
                     Some(column) => {
-                        column.chunk_chunk_for_render(next_pos.y, self.surface_y, !is_lazy);
+                        column.chunk_chunk_for_render(pos.y, self.surface_y, !is_lazy);
                         column.check_vert_chunks_for_render(
-                            next_pos.y,
+                            pos.y,
                             self.surface_y,
                             self.render_vertical,
                         );
                     }
                     None => {
                         self.columns.insert(
-                            next_pos.column_addr(),
-                            Column::new(next_pos.y, Chunk::flat(next_pos.y, self.surface_y)),
+                            pos.column_addr(),
+                            Column::new(pos.y, Chunk::flat(pos.y, self.surface_y)),
                         );
                     }
                 };
-                if !visited.contains(&next_pos) {
-                    visited.insert(next_pos);
-                    queue.push_back(next_pos);
-                }
             }
         }
     }

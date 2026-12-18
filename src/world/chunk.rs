@@ -167,6 +167,12 @@ impl LocalPos {
     }
 }
 
+pub enum ChunkState {
+    Ready,
+    Dirty,
+    InProgress,
+}
+
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,

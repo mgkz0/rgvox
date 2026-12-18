@@ -1,4 +1,4 @@
-pub const CORNERS: [[u16; 3]; 8] = [
+pub const CORNERS: [[u32; 3]; 8] = [
     [0, 0, 0], // 0
     [1, 0, 0], // 1
     [1, 1, 0], // 2

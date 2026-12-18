@@ -137,7 +137,7 @@ impl App {
                 spawn_pos,
                 DEFAULT_PLAYER_ROT,
                 2.0,
-                DEFAULT_PLAYER_SPEED,
+                DEFAULT_PLAYER_SPEED * 10.0,
                 DEFAULT_PLAYER_RUN_MODIF,
                 None,
                 ViewMode::FirstPerson,

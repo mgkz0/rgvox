@@ -15,11 +15,11 @@ use crate::{
     world::chunk::{ChunkPos, LocalPos},
 };
 
-pub const COL_SIZE: u16 = 16;
-pub const CHUNK_HEIGHT: u16 = 256;
+pub const COL_SIZE: u32 = 16;
+pub const CHUNK_HEIGHT: u32 = 256;
 pub const DEF_CHUNK_IDX: i16 = 0;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
-pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u16 = 4;
+pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u32 = 4;
 pub const ACTIVE_VERT_CHUNKS_COUNT: u32 = 2;
 
 // TODO
@@ -172,7 +172,6 @@ impl World {
 
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
-        //println!("lazy: {}", is_lazy);
         if self.prev_pos != chunk_pos || !self.initialized {
             self.update_render_chunks(&chunk_pos, is_lazy);
             self.prev_pos = chunk_pos;
@@ -193,13 +192,16 @@ impl World {
         self.columns
             .iter()
             .flat_map(|(addr, column)| {
-                column.chunks.iter().map(|(y, chunk)| {
-                    GO::new(
+                column.chunks.iter().filter_map(|(y, chunk)| {
+                    if chunk.mesh.vertices.is_empty() {
+                        return None;
+                    }
+                    Some(GO::new(
                         chunk.mesh.clone(),
                         ChunkPos::from_column_addr(*addr, *y).to_vec3(),
                         Vec3::ZERO,
                         Vec3::ONE,
-                    )
+                    ))
                 })
             })
             .collect()

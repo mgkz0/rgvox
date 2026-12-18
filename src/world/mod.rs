@@ -2,10 +2,7 @@ pub mod chunk;
 pub mod column;
 pub mod mc_tables;
 
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use glam::Vec3;
 
@@ -15,26 +12,31 @@ use crate::{
     world::chunk::{ChunkPos, LocalPos},
 };
 
-pub const COL_SIZE: u32 = 16;
-pub const CHUNK_HEIGHT: u32 = 256;
-pub const DEF_CHUNK_IDX: i16 = 0;
+pub const CHUNK_X_Z: u32 = 16;
+pub const CHUNK_Y: u32 = 256;
+pub const CHUNK_SIZE: usize = (CHUNK_X_Z * CHUNK_X_Z * CHUNK_Y) as usize;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u32 = 4;
 pub const ACTIVE_VERT_CHUNKS_COUNT: u32 = 2;
+// Block encodings: 1 bit of blocks - if 1 that mean that block have meta, if 0 that mean they not.
+// Other 15 bits just block_id. Block meta optional, by default blocks don't have a meta mappings.
+pub const META_FLAG: u16 = 1 << 15;
+pub const BLOCK_ID_MASK: u16 = !META_FLAG;
+
+// DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
+pub const DENSITY_X_Z: u32 = 17;
+pub const DENSITY_Y: u32 = 257;
+pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize;
 
 // TODO
-// 1. integrate renderer with world chunk rendering methods
-// 2. add task based chunks render methods calling
-// 3. add dynamic chunk loading
-// 4. cleanup world api & add base world gen
+// 1. add multi-threads chunk loading
+// 2. cleanup world api & add base world gen
 pub struct World {
     pub spawn_pos: Vec3,
     render_horizontal: u32,
     render_vertical: u32,
     columns: HashMap<u64, Column>,
-    prev_pos: ChunkPos,
-    initialized: bool,
-    vert_base_chunk_y: i32,
+    prev_pos: Option<ChunkPos>,
     // now just flat world with fixed surface, add worldgen later
     pub surface_y: i32,
 }
@@ -50,9 +52,7 @@ impl World {
             render_vertical,
             columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
             surface_y: spawn_pos.y as i32,
-            prev_pos: spawn_chunk_pos,
-            vert_base_chunk_y: spawn_chunk_pos.y,
-            initialized: false,
+            prev_pos: None,
         }
     }
 
@@ -172,18 +172,22 @@ impl World {
 
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
-        if self.prev_pos != chunk_pos || !self.initialized {
+        if self.prev_pos.is_none() {
             self.update_render_chunks(&chunk_pos, is_lazy);
-            self.prev_pos = chunk_pos;
-            self.initialized = true;
-        } else {
-            for column in self.columns.values_mut() {
-                column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, is_lazy);
-                column.check_vert_chunks_for_render(
-                    chunk_pos.y,
-                    self.surface_y,
-                    self.render_vertical,
-                );
+            self.prev_pos = Some(chunk_pos);
+        } else if let Some(prev_pos) = self.prev_pos {
+            if prev_pos != chunk_pos {
+                self.update_render_chunks(&chunk_pos, is_lazy);
+                self.prev_pos = Some(chunk_pos);
+            } else {
+                for column in self.columns.values_mut() {
+                    column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, is_lazy);
+                    column.check_vert_chunks_for_render(
+                        chunk_pos.y,
+                        self.surface_y,
+                        self.render_vertical,
+                    );
+                }
             }
         }
     }

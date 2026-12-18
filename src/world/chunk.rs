@@ -6,7 +6,7 @@ use glam::Vec3;
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
 use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
-use crate::world::{CHUNK_HEIGHT, COL_SIZE, LAZY_BLOCKS_NEAR_CHUNK_BOUND};
+use crate::world::*;
 
 fn morton_encode(v: i32) -> u64 {
     let mut v = v as u64;
@@ -45,9 +45,9 @@ impl ChunkPos {
         Self { x, y, z }
     }
     pub fn from_world_pos(pos: &Vec3) -> Self {
-        let x = pos.x.floor() as i32 / COL_SIZE as i32;
-        let z = pos.z.floor() as i32 / COL_SIZE as i32;
-        let y = pos.y.floor() as i32 / CHUNK_HEIGHT as i32;
+        let x = pos.x.floor() as i32 / CHUNK_X_Z as i32;
+        let z = pos.z.floor() as i32 / CHUNK_X_Z as i32;
+        let y = pos.y.floor() as i32 / CHUNK_Y as i32;
         Self::new(x, y, z)
     }
 
@@ -80,26 +80,26 @@ impl ChunkPos {
 
     pub fn to_vec3(&self) -> Vec3 {
         Vec3::new(
-            (self.x * COL_SIZE as i32) as f32,
-            (self.y * CHUNK_HEIGHT as i32) as f32,
-            (self.z * COL_SIZE as i32) as f32,
+            (self.x * CHUNK_X_Z as i32) as f32,
+            (self.y * CHUNK_Y as i32) as f32,
+            (self.z * CHUNK_X_Z as i32) as f32,
         )
     }
 }
 
 pub struct LocalPos {
-    size: u32,
-    height: u32,
+    max_x_z: u32,
+    max_y: u32,
     pub x: u32,
     pub y: u32,
     pub z: u32,
 }
 
 impl LocalPos {
-    pub fn new(x: u32, y: u32, z: u32, size: u32, height: u32) -> Self {
+    pub fn new(x: u32, y: u32, z: u32, max_x_z: u32, max_y: u32) -> Self {
         Self {
-            size,
-            height,
+            max_x_z,
+            max_y,
             x,
             y,
             z,
@@ -107,39 +107,38 @@ impl LocalPos {
     }
 
     pub fn area(&self) -> usize {
-        self.size as usize * self.size as usize
+        (self.max_x_z * self.max_x_z) as usize
     }
 
     pub fn addr(&self) -> usize {
-        (self.y as usize * self.area() + self.z as usize * self.size as usize + self.x as usize)
-            as usize
+        self.y as usize * self.area() + self.z as usize * self.max_x_z as usize + self.x as usize
     }
 
     fn sizes(is_density: bool) -> (u32, u32) {
-        let (size, height) = match is_density {
-            true => (DENSITY_SIZE, DENSITY_HEIGHT),
-            false => (COL_SIZE, CHUNK_HEIGHT),
+        let (max_x_z, max_y) = match is_density {
+            true => (DENSITY_X_Z, DENSITY_Y),
+            false => (CHUNK_X_Z, CHUNK_Y),
         };
-        (size as u32, height as u32)
+        (max_x_z, max_y)
     }
 
     pub fn from_addr(addr: usize, is_density: bool) -> Self {
-        let (size, height) = Self::sizes(is_density);
+        let (max_x_z, max_y) = Self::sizes(is_density);
         let addr = addr as u32;
-        let y = addr / (size * size);
-        let x = addr % size;
-        let z = (addr / size) % size;
-        Self::new(x, y, z, size, height)
+        let y = addr / (max_x_z * max_x_z);
+        let x = addr % max_x_z;
+        let z = (addr / max_x_z) % max_x_z;
+        Self::new(x, y, z, max_x_z, max_y)
     }
 
     pub fn from_world_pos(pos: &Vec3, is_density: bool) -> Self {
-        let (size, height) = Self::sizes(is_density);
+        let (max_x_z, max_y) = Self::sizes(is_density);
         let chunk_pos = ChunkPos::from_world_pos(pos);
         let pos = pos.floor().as_ivec3();
-        let x = (pos.x - (chunk_pos.x * size as i32)) as u32;
-        let z = (pos.z - (chunk_pos.z * size as i32)) as u32;
-        let y = (pos.y - (chunk_pos.y * height as i32)) as u32;
-        Self::new(x, y, z, size, height)
+        let x = (pos.x - (chunk_pos.x * max_x_z as i32)) as u32;
+        let z = (pos.z - (chunk_pos.z * max_x_z as i32)) as u32;
+        let y = (pos.y - (chunk_pos.y * max_y as i32)) as u32;
+        Self::new(x, y, z, max_x_z, max_y)
     }
     fn check_chunk_bound(v: u32, size: u32) -> i32 {
         if v.abs_diff(size) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
@@ -153,27 +152,25 @@ impl LocalPos {
 
     pub fn near_chunk_bounds(&self) -> (i32, i32, i32) {
         (
-            Self::check_chunk_bound(self.x, self.size),
-            Self::check_chunk_bound(self.y, self.height),
-            Self::check_chunk_bound(self.z, self.size),
+            Self::check_chunk_bound(self.x, self.max_x_z),
+            Self::check_chunk_bound(self.y, self.max_y),
+            Self::check_chunk_bound(self.z, self.max_x_z),
+        )
+    }
+
+    pub fn to_world_pos(&self, chunk_pos: &ChunkPos) -> Vec3 {
+        Vec3::new(
+            self.x as f32 + (chunk_pos.x * self.max_x_z as i32) as f32,
+            self.y as f32 + (chunk_pos.y * self.max_y as i32) as f32,
+            self.z as f32 + (chunk_pos.z * self.max_x_z as i32) as f32,
         )
     }
 }
 
-// Block encodings: 1 bit of blocks - if 1 that mean that block have meta, if 0 that mean they not.
-// Other 15 bits just block_id. Block meta optional, by default blocks don't have a meta mappings.
-const META_FLAG: u16 = 1 << 15;
-const BLOCK_ID_MASK: u16 = !META_FLAG;
-
-// DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
-const DENSITY_SIZE: u32 = 17;
-const DENSITY_HEIGHT: u32 = 257;
-const DENSITY_LEN: usize = DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
-
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
-    pub density: Box<[i8; DENSITY_LEN]>,
+    pub density: Box<[i8; DENSITY_SIZE]>,
     blocks: HashMap<usize, u16>,
     block_meta: HashMap<usize, BlockMeta>,
 }
@@ -186,7 +183,7 @@ impl Chunk {
 
     pub fn empty() -> Self {
         Self {
-            density: Box::new([0; DENSITY_LEN]),
+            density: Box::new([0; DENSITY_SIZE]),
             blocks: HashMap::new(),
             block_meta: HashMap::new(),
             is_dirty: false,
@@ -198,7 +195,7 @@ impl Chunk {
         let mut chunk = Self::empty();
         for (addr, d) in chunk.density.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
-            let world_y = y * DENSITY_HEIGHT as i32 + loc_pos.y as i32;
+            let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
@@ -222,6 +219,7 @@ impl Chunk {
         } else {
             self.blocks.insert(pos.addr(), block.id & BLOCK_ID_MASK);
         }
+        self.is_dirty = true;
     }
 
     fn get_density_corners(&self, pos: &LocalPos) -> [i8; 8] {
@@ -229,7 +227,7 @@ impl Chunk {
         for i in 0..8 {
             let corner = CORNERS[i];
             let (x, y, z) = (pos.x + corner[0], pos.y + corner[1], pos.z + corner[2]);
-            let dens_pos = LocalPos::new(x, y, z, DENSITY_SIZE, DENSITY_HEIGHT);
+            let dens_pos = LocalPos::new(x, y, z, DENSITY_X_Z, DENSITY_Y);
             vals[i] = self.density[dens_pos.addr()];
         }
         vals
@@ -237,8 +235,7 @@ impl Chunk {
 
     pub fn build_chunk_mesh(&mut self) {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
-        let range = 0..(CHUNK_HEIGHT as usize * COL_SIZE as usize * COL_SIZE as usize) as usize;
-        for addr in range {
+        for addr in 0..CHUNK_SIZE {
             let pos = LocalPos::from_addr(addr, false);
             self.polygonize_cell(pos, &mut mesh);
         }
@@ -311,7 +308,7 @@ mod tests {
     use glam::Vec3;
 
     use crate::world::{
-        CHUNK_HEIGHT, COL_SIZE,
+        CHUNK_X_Z, CHUNK_Y,
         chunk::{ChunkPos, LocalPos},
     };
     // (world_pos, chunk_pos, block_loc_pos)
@@ -320,22 +317,22 @@ mod tests {
             (
                 Vec3::new(15.0, 6.0, 46.0),
                 ChunkPos::new(0, 0, 2),
-                LocalPos::new(15, 6, 14, COL_SIZE, CHUNK_HEIGHT),
+                LocalPos::new(15, 6, 14, CHUNK_X_Z, CHUNK_Y),
             ),
             (
                 Vec3::new(-76.0, 100.0, 0.0),
                 ChunkPos::new(-5, 0, 0),
-                LocalPos::new(4, 100, 0, COL_SIZE, CHUNK_HEIGHT),
+                LocalPos::new(4, 100, 0, CHUNK_X_Z, CHUNK_Y),
             ),
             (
                 Vec3::new(-33.0, 10.0, -67.0),
                 ChunkPos::new(-3, 0, -5),
-                LocalPos::new(15, 10, 13, COL_SIZE, CHUNK_HEIGHT),
+                LocalPos::new(15, 10, 13, CHUNK_X_Z, CHUNK_Y),
             ),
             (
                 Vec3::new(0.0, 0.0, 0.0),
                 ChunkPos::new(0, 0, 0),
-                LocalPos::new(0, 0, 0, COL_SIZE, CHUNK_HEIGHT),
+                LocalPos::new(0, 0, 0, CHUNK_X_Z, CHUNK_Y),
             ),
         ]
     }

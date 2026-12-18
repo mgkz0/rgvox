@@ -166,6 +166,7 @@ impl VulkanBackend {
         let (c_buffers, u_buffers) = self.get_objects_buffers(objects, camera);
         self.command_buffers = c_buffers;
         self.uniform_buffers = u_buffers;
+        self.alloc_object_count = objects.len();
     }
 
     pub fn update_uniform_buffers(&self, objects: &[GO], camera: &Camera, image_idx: usize) {

@@ -60,7 +60,7 @@ impl Column {
                     continue;
                 };
                 // for vertical chunks don't create new chunks if didn't exits
-                self.chunk_chunk_for_render(y, surface_y, false);
+                self.chunk_chunk_for_render(ny, surface_y, false);
 
                 if !visited.contains(&ny) {
                     visited.insert(ny);

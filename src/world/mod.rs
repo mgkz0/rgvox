@@ -33,6 +33,7 @@ pub struct World {
     render_vertical: u32,
     columns: HashMap<u64, Column>,
     prev_pos: ChunkPos,
+    initialized: bool,
     vert_base_chunk_y: i32,
     // now just flat world with fixed surface, add worldgen later
     pub surface_y: i32,
@@ -51,6 +52,7 @@ impl World {
             surface_y: spawn_pos.y as i32,
             prev_pos: spawn_chunk_pos,
             vert_base_chunk_y: spawn_chunk_pos.y,
+            initialized: false,
         }
     }
 
@@ -170,10 +172,11 @@ impl World {
 
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
-        println!("lazy: {}", is_lazy);
-        if self.prev_pos != chunk_pos {
+        //println!("lazy: {}", is_lazy);
+        if self.prev_pos != chunk_pos || !self.initialized {
             self.update_render_chunks(&chunk_pos, is_lazy);
             self.prev_pos = chunk_pos;
+            self.initialized = true;
         } else {
             for column in self.columns.values_mut() {
                 column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, is_lazy);

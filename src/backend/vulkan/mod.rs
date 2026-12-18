@@ -47,6 +47,7 @@ pub struct VulkanBackend {
     prev_fence_idx: usize,
     descr_set_allocator: Option<Arc<StandardDescriptorSetAllocator>>,
     uniform_buffers: Vec<Subbuffer<[UBO]>>,
+    alloc_object_count: usize,
 }
 
 impl GraphicsBackend for VulkanBackend {
@@ -90,6 +91,9 @@ impl GraphicsBackend for VulkanBackend {
     }
 
     fn draw(&mut self, objects: &[GO], camera: &Camera, size: PhysicalSize<u32>) {
+        if self.alloc_object_count != objects.len() {
+            self.set_buffers(objects, camera);
+        }
         let (image_idx, suboptimal, acquire_future) = match swapchain::acquire_next_image(
             self.renderer.as_ref().unwrap().swapchain.clone(),
             None,
@@ -173,6 +177,7 @@ impl VulkanBackend {
             fences: Vec::new(),
             prev_fence_idx: 0,
             uniform_buffers: Vec::new(),
+            alloc_object_count: 0,
         })
     }
 }

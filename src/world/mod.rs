@@ -12,9 +12,9 @@ use crate::{
     world::chunk::{ChunkPos, LocalPos},
 };
 
-pub const COL_SIZE: u32 = 16;
-pub const CHUNK_HEIGHT: u32 = 256;
-pub const DEF_CHUNK_IDX: i16 = 0;
+pub const CHUNK_X_Z: u32 = 16;
+pub const CHUNK_Y: u32 = 256;
+pub const CHUNK_SIZE: usize = (CHUNK_X_Z * CHUNK_X_Z * CHUNK_Y) as usize;
 pub const DEF_VERT_BASE_CHUNK_Y: i32 = 0;
 pub const LAZY_BLOCKS_NEAR_CHUNK_BOUND: u32 = 4;
 pub const ACTIVE_VERT_CHUNKS_COUNT: u32 = 2;
@@ -24,10 +24,9 @@ pub const META_FLAG: u16 = 1 << 15;
 pub const BLOCK_ID_MASK: u16 = !META_FLAG;
 
 // DENSITY ENCODINGS FOR MARCHING CUBES TERRAIN
-pub const DENSITY_SIZE: u32 = 17;
-pub const DENSITY_HEIGHT: u32 = 257;
-pub const DENSITY_LEN: usize =
-    DENSITY_SIZE as usize * DENSITY_SIZE as usize * DENSITY_HEIGHT as usize;
+pub const DENSITY_X_Z: u32 = 17;
+pub const DENSITY_Y: u32 = 257;
+pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize;
 
 // TODO
 // 1. add multi-threads chunk loading

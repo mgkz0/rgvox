@@ -167,18 +167,13 @@ impl LocalPos {
     }
 }
 
-pub enum ChunkState {
-    Ready,
-    Dirty,
-    InProgress,
-}
-
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
     pub density: Box<[i8; DENSITY_SIZE]>,
     blocks: HashMap<usize, u16>,
     block_meta: HashMap<usize, BlockMeta>,
+    pub revision: u64,
 }
 
 impl Chunk {
@@ -194,6 +189,7 @@ impl Chunk {
             block_meta: HashMap::new(),
             is_dirty: false,
             mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
+            revision: 0,
         }
     }
 
@@ -246,6 +242,7 @@ impl Chunk {
             self.polygonize_cell(pos, &mut mesh);
         }
         self.mesh = Arc::new(mesh);
+        self.revision += 1;
     }
 
     fn polygonize_cell(&self, b_pos: LocalPos, mesh: &mut Mesh) {
@@ -307,6 +304,34 @@ impl Chunk {
             }
         }
     }
+}
+
+pub enum ChunkTask {
+    BuildMesh { pos: ChunkPos, chunk: Chunk },
+    Generation { pos: ChunkPos, surface_y: i32 },
+    Stop,
+}
+
+impl ChunkTask {
+    pub fn execute(self) -> ChunkTaskRes {
+        match self {
+            Self::BuildMesh { pos, mut chunk } => {
+                chunk.build_chunk_mesh();
+                ChunkTaskRes::BuildMesh { pos, chunk }
+            }
+            Self::Generation { pos, surface_y } => {
+                let chunk = Chunk::flat(pos.y, surface_y);
+                ChunkTaskRes::Generation { pos, chunk }
+            }
+            Self::Stop => ChunkTaskRes::Stop,
+        }
+    }
+}
+
+pub enum ChunkTaskRes {
+    BuildMesh { pos: ChunkPos, chunk: Chunk },
+    Generation { pos: ChunkPos, chunk: Chunk },
+    Stop,
 }
 
 #[cfg(test)]

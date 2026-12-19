@@ -1,15 +1,19 @@
 pub mod chunk;
 pub mod column;
 pub mod mc_tables;
+pub mod threads;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 
 use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
     objects::{GO, block::Block},
-    world::chunk::{ChunkPos, LocalPos},
+    world::{
+        chunk::{ChunkPos, LocalPos},
+        threads::ThreadPool,
+    },
 };
 
 pub const CHUNK_X_Z: u32 = 16;
@@ -33,12 +37,13 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 // 2. cleanup world api & add base world gen
 pub struct World {
     pub spawn_pos: Vec3,
-    render_horizontal: u32,
-    render_vertical: u32,
     columns: HashMap<u64, Column>,
-    prev_pos: Option<ChunkPos>,
     // now just flat world with fixed surface, add worldgen later
     pub surface_y: i32,
+    prev_pos: Option<ChunkPos>,
+    render_horizontal: u32,
+    render_vertical: u32,
+    chunk_threads: ThreadPool,
 }
 
 impl World {
@@ -46,6 +51,7 @@ impl World {
         let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
         let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, spawn_pos.y as i32);
         let spawn_column = Column::new(spawn_chunk_pos.y, spawn_chunk);
+
         Self {
             spawn_pos,
             render_horizontal,
@@ -53,6 +59,7 @@ impl World {
             columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
             surface_y: spawn_pos.y as i32,
             prev_pos: None,
+            chunk_threads: ThreadPool::new(),
         }
     }
 

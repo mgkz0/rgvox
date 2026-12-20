@@ -202,8 +202,7 @@ impl Chunk {
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
-        let mesh = Self::build_chunk_mesh(density);
-        chunk.mesh = mesh;
+        chunk.mesh = Self::build_chunk_mesh(density);
         chunk
     }
 

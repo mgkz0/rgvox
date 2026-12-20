@@ -11,7 +11,7 @@ use self::{chunk::Chunk, column::Column};
 use crate::{
     objects::{GO, block::Block},
     world::{
-        chunk::{ChunkPos, ChunkTask, LocalPos},
+        chunk::{ChunkPos, ChunkTask, ChunkTaskRes, LocalPos},
         threads::ThreadPool,
     },
 };
@@ -64,17 +64,26 @@ impl World {
     }
 
     pub fn get_chunk(&self, chunk_pos: &ChunkPos) -> Option<&Chunk> {
-        let Some(col) = self.columns.get(&chunk_pos.column_addr()) else {
+        let Some(column) = self.columns.get(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get(&chunk_pos.y)
+        column.get(&chunk_pos.y)
     }
 
     pub fn get_mut_chunk(&mut self, chunk_pos: &ChunkPos) -> Option<&mut Chunk> {
-        let Some(col) = self.columns.get_mut(&chunk_pos.column_addr()) else {
+        let Some(column) = self.columns.get_mut(&chunk_pos.column_addr()) else {
             return None;
         };
-        col.get_mut(&chunk_pos.y)
+        column.get_mut(&chunk_pos.y)
+    }
+
+    pub fn set_chunk(&mut self, chunk_pos: &ChunkPos, chunk: Chunk) {
+        let Some(column) = self.columns.get_mut(&chunk_pos.column_addr()) else {
+            self.columns
+                .insert(chunk_pos.column_addr(), Column::new(chunk_pos.y, chunk));
+            return;
+        };
+        column.insert(chunk_pos.y, chunk);
     }
 
     pub fn set_block(&mut self, pos: &Vec3, block: &Block) {
@@ -84,6 +93,14 @@ impl World {
             return;
         };
         chunk.set_block(&block_pos, block);
+
+        let density = Arc::clone(&chunk.density);
+        let revision = chunk.revision;
+        self.thread_pool.push(ChunkTask::BuildMesh {
+            pos: chunk_pos,
+            density,
+            revision,
+        })
     }
 
     fn check_chunk_for_render(&self, column: &Column, pos: ChunkPos, with_creation: bool) {
@@ -153,30 +170,47 @@ impl World {
         // For non-lazy creation - doesn't create new chunks near x & z bounds here - it been created later using
         // classic rendering
         if near_x != 0 && is_lazy {
-            self.check_column_for_renderer(
-                ChunkPos::new(pos.x + near_x, pos.y, pos.z),
-                false,
-                true,
-            );
+            let new_pos = ChunkPos::new(pos.x + near_x, pos.y, pos.z);
+            self.check_column_for_renderer(new_pos, false, true);
         };
         if near_z != 0 && is_lazy {
-            self.check_column_for_renderer(
-                ChunkPos::new(pos.x, pos.y, pos.z + near_z),
-                false,
-                true,
-            );
+            let new_pos = ChunkPos::new(pos.x, pos.y, pos.z + near_z);
+            self.check_column_for_renderer(new_pos, false, true);
         };
         // for y check & create every time
         if near_y != 0 {
-            self.check_column_for_renderer(
-                ChunkPos::new(pos.x, pos.y + near_y, pos.z),
-                false,
-                true,
-            );
+            let new_pos = ChunkPos::new(pos.x, pos.y + near_y, pos.z);
+            self.check_column_for_renderer(new_pos, false, true);
+        }
+    }
+
+    pub fn handle_threads_chunk_task_results(&mut self) {
+        while let Ok(res) = self.thread_pool.results.try_recv() {
+            match res {
+                ChunkTaskRes::BuildMesh {
+                    pos,
+                    mesh,
+                    revision,
+                } => {
+                    let Some(chunk) = self.get_mut_chunk(&pos) else {
+                        continue;
+                    };
+                    if chunk.revision < revision {
+                        chunk.revision = revision;
+                        chunk.mesh = mesh;
+                    }
+                }
+                ChunkTaskRes::Generation { pos, chunk } => {
+                    self.set_chunk(&pos, chunk);
+                }
+                _ => continue,
+            }
         }
     }
 
     pub fn update(&mut self, player_pos: &Vec3) {
+        self.handle_threads_chunk_task_results();
+
         let chunk_pos = ChunkPos::from_world_pos(player_pos);
         let local_pos = LocalPos::from_world_pos(player_pos, false);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;

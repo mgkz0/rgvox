@@ -148,7 +148,10 @@ impl GraphicsBackend for VulkanBackend {
             .then_signal_fence_and_flush();
 
         self.fences[image_idx as usize] = match future.map_err(Validated::unwrap) {
-            Ok(value) => Some(Arc::new(value)),
+            Ok(value) => {
+                self.prev_fence_idx = image_idx as usize;
+                Some(Arc::new(value))
+            }
             Err(VulkanError::OutOfDate) => {
                 self.resize(size, objects, camera);
                 return;

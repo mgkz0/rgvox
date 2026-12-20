@@ -87,6 +87,8 @@ impl GraphicsBackend for VulkanBackend {
             self.device.as_ref().unwrap().clone(),
             self.mem_allocator.as_ref().unwrap().clone(),
         );
+        self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
+        self.prev_fence_idx = 0;
         self.set_buffers(objects, camera);
     }
 
@@ -148,7 +150,10 @@ impl GraphicsBackend for VulkanBackend {
             .then_signal_fence_and_flush();
 
         self.fences[image_idx as usize] = match future.map_err(Validated::unwrap) {
-            Ok(value) => Some(Arc::new(value)),
+            Ok(value) => {
+                self.prev_fence_idx = image_idx as usize;
+                Some(Arc::new(value))
+            }
             Err(VulkanError::OutOfDate) => {
                 self.resize(size, objects, camera);
                 return;

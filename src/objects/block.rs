@@ -19,6 +19,7 @@ impl Block {
     }
 }
 
+#[derive(Clone, Copy)]
 pub enum CollisionType {
     AABB,
     Sphere,
@@ -40,6 +41,7 @@ impl CollisionType {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct BlockMeta {
     pub rot: [u16; 3],
     pub col: CollisionType,

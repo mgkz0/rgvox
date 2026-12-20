@@ -87,6 +87,8 @@ impl GraphicsBackend for VulkanBackend {
             self.device.as_ref().unwrap().clone(),
             self.mem_allocator.as_ref().unwrap().clone(),
         );
+        self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
+        self.prev_fence_idx = 0;
         self.set_buffers(objects, camera);
     }
 

@@ -3,7 +3,7 @@ pub mod column;
 pub mod mc_tables;
 pub mod threads;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use glam::Vec3;
 
@@ -11,7 +11,7 @@ use self::{chunk::Chunk, column::Column};
 use crate::{
     objects::{GO, block::Block},
     world::{
-        chunk::{ChunkPos, LocalPos},
+        chunk::{ChunkPos, ChunkTask, LocalPos},
         threads::ThreadPool,
     },
 };
@@ -43,7 +43,7 @@ pub struct World {
     prev_pos: Option<ChunkPos>,
     render_horizontal: u32,
     render_vertical: u32,
-    chunk_threads: ThreadPool,
+    thread_pool: ThreadPool,
 }
 
 impl World {
@@ -59,7 +59,7 @@ impl World {
             columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
             surface_y: spawn_pos.y as i32,
             prev_pos: None,
-            chunk_threads: ThreadPool::new(),
+            thread_pool: ThreadPool::new(),
         }
     }
 
@@ -86,48 +86,66 @@ impl World {
         chunk.set_block(&block_pos, block);
     }
 
+    fn check_chunk_for_render(&self, column: &Column, pos: ChunkPos, with_creation: bool) {
+        match column.get(&pos.y) {
+            Some(chunk) => {
+                if chunk.is_dirty {
+                    self.thread_pool.push(ChunkTask::BuildMesh {
+                        pos,
+                        density: Arc::clone(&chunk.density),
+                        revision: chunk.revision,
+                    })
+                } else {
+                    return;
+                }
+            }
+            None => {
+                if with_creation {
+                    self.thread_pool.push(ChunkTask::Generation {
+                        pos,
+                        surface_y: self.surface_y,
+                    });
+                } else {
+                    return;
+                }
+            }
+        };
+    }
+
+    pub fn check_vert_chunks_for_render(&self, column: &Column, start_pos: &ChunkPos) {
+        let r = self.render_vertical as i32;
+        for dy in -r..=r {
+            let pos = ChunkPos::new(start_pos.x, start_pos.y + dy, start_pos.z);
+            // for vertical chunks don't create new chunks if didn't exits
+            self.check_chunk_for_render(column, pos, false);
+        }
+    }
+
+    fn check_column_for_renderer(&self, pos: ChunkPos, check_vertical: bool, with_creation: bool) {
+        match self.columns.get(&pos.column_addr()) {
+            Some(column) => {
+                self.check_chunk_for_render(column, pos, with_creation);
+                if check_vertical {
+                    self.check_vert_chunks_for_render(column, &pos);
+                }
+            }
+            None => {
+                self.thread_pool.push(ChunkTask::Generation {
+                    pos,
+                    surface_y: self.surface_y,
+                });
+            }
+        };
+    }
+
     pub fn update_render_chunks(&mut self, start_pos: &ChunkPos, is_lazy: bool) {
         let r = self.render_horizontal as i32;
         for dx in -r..=r {
             for dz in -r..=r {
                 let pos = ChunkPos::new(start_pos.x + dx, start_pos.y, start_pos.z + dz);
-
-                match self.columns.get_mut(&pos.column_addr()) {
-                    Some(column) => {
-                        column.chunk_chunk_for_render(pos.y, self.surface_y, !is_lazy);
-                        column.check_vert_chunks_for_render(
-                            pos.y,
-                            self.surface_y,
-                            self.render_vertical,
-                        );
-                    }
-                    None => {
-                        self.columns.insert(
-                            pos.column_addr(),
-                            Column::new(pos.y, Chunk::flat(pos.y, self.surface_y)),
-                        );
-                    }
-                };
+                self.check_column_for_renderer(pos, true, !is_lazy);
             }
         }
-    }
-
-    fn check_column_with_creation(&mut self, pos: &ChunkPos) {
-        match self.columns.get_mut(&pos.column_addr()) {
-            Some(column) => {
-                if column.get(&pos.y).is_some() {
-                    return;
-                } else {
-                    column.insert(pos.y, Chunk::flat(pos.y, self.surface_y));
-                }
-            }
-            None => {
-                self.columns.insert(
-                    pos.column_addr(),
-                    Column::new(pos.y, Chunk::flat(pos.y, self.surface_y)),
-                );
-            }
-        };
     }
 
     fn check_near_chunks_poses(&mut self, is_lazy: bool, pos: &ChunkPos, local_pos: &LocalPos) {
@@ -135,27 +153,34 @@ impl World {
         // For non-lazy creation - doesn't create new chunks near x & z bounds here - it been created later using
         // classic rendering
         if near_x != 0 && is_lazy {
-            let new_pos = ChunkPos::new(pos.x + near_x, pos.y, pos.z);
-            self.check_column_with_creation(&new_pos);
+            self.check_column_for_renderer(
+                ChunkPos::new(pos.x + near_x, pos.y, pos.z),
+                false,
+                true,
+            );
         };
-
         if near_z != 0 && is_lazy {
-            let new_pos = ChunkPos::new(pos.x, pos.y, pos.z + near_z);
-            self.check_column_with_creation(&new_pos);
+            self.check_column_for_renderer(
+                ChunkPos::new(pos.x, pos.y, pos.z + near_z),
+                false,
+                true,
+            );
         };
-
         // for y check & create every time
         if near_y != 0 {
-            let new_pos = ChunkPos::new(pos.x, pos.y + near_y, pos.z);
-            self.check_column_with_creation(&new_pos);
+            self.check_column_for_renderer(
+                ChunkPos::new(pos.x, pos.y + near_y, pos.z),
+                false,
+                true,
+            );
         }
     }
 
     pub fn update(&mut self, player_pos: &Vec3) {
         let chunk_pos = ChunkPos::from_world_pos(player_pos);
         let local_pos = LocalPos::from_world_pos(player_pos, false);
-
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
+
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
         if self.prev_pos.is_none() {
             self.update_render_chunks(&chunk_pos, is_lazy);
@@ -164,15 +189,6 @@ impl World {
             if prev_pos != chunk_pos {
                 self.update_render_chunks(&chunk_pos, is_lazy);
                 self.prev_pos = Some(chunk_pos);
-            } else {
-                for column in self.columns.values_mut() {
-                    column.chunk_chunk_for_render(chunk_pos.y, self.surface_y, is_lazy);
-                    column.check_vert_chunks_for_render(
-                        chunk_pos.y,
-                        self.surface_y,
-                        self.render_vertical,
-                    );
-                }
             }
         }
     }

@@ -170,9 +170,9 @@ impl LocalPos {
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
-    pub density: Box<[i8; DENSITY_SIZE]>,
-    blocks: HashMap<usize, u16>,
-    block_meta: HashMap<usize, BlockMeta>,
+    pub density: Arc<[i8; DENSITY_SIZE]>,
+    blocks: Arc<HashMap<usize, u16>>,
+    blocks_meta: Arc<HashMap<usize, BlockMeta>>,
     pub revision: u64,
 }
 
@@ -184,9 +184,9 @@ impl Chunk {
 
     pub fn empty() -> Self {
         Self {
-            density: Box::new([0; DENSITY_SIZE]),
-            blocks: HashMap::new(),
-            block_meta: HashMap::new(),
+            density: Arc::new([0; DENSITY_SIZE]),
+            blocks: Arc::new(HashMap::new()),
+            blocks_meta: Arc::new(HashMap::new()),
             is_dirty: false,
             mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
             revision: 0,
@@ -195,13 +195,15 @@ impl Chunk {
 
     pub fn flat(y: i32, surface_y: i32) -> Self {
         let mut chunk = Self::empty();
-        for (addr, d) in chunk.density.iter_mut().enumerate() {
+        let density = Arc::make_mut(&mut chunk.density);
+        for (addr, d) in density.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
             let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
-        chunk.build_chunk_mesh();
+        let mesh = Self::build_chunk_mesh(density);
+        chunk.mesh = mesh;
         chunk
     }
 
@@ -214,39 +216,40 @@ impl Chunk {
     }
 
     pub fn set_block(&mut self, pos: &LocalPos, block: &Block) {
+        let blocks = Arc::make_mut(&mut self.blocks);
         if !block.is_default() {
             let meta = BlockMeta::from_block(block);
-            self.block_meta.insert(pos.addr(), meta);
-            self.blocks.insert(pos.addr(), block.id | META_FLAG);
+            let blocks_meta = Arc::make_mut(&mut self.blocks_meta);
+            blocks_meta.insert(pos.addr(), meta);
+            blocks.insert(pos.addr(), block.id | META_FLAG);
         } else {
-            self.blocks.insert(pos.addr(), block.id & BLOCK_ID_MASK);
+            blocks.insert(pos.addr(), block.id & BLOCK_ID_MASK);
         }
         self.is_dirty = true;
     }
 
-    fn get_density_corners(&self, pos: &LocalPos) -> [i8; 8] {
+    fn get_density_corners(density: &[i8; DENSITY_SIZE], pos: &LocalPos) -> [i8; 8] {
         let mut vals: [i8; 8] = [0; 8];
         for i in 0..8 {
             let corner = CORNERS[i];
             let (x, y, z) = (pos.x + corner[0], pos.y + corner[1], pos.z + corner[2]);
             let dens_pos = LocalPos::new(x, y, z, DENSITY_X_Z, DENSITY_Y);
-            vals[i] = self.density[dens_pos.addr()];
+            vals[i] = density[dens_pos.addr()];
         }
         vals
     }
 
-    pub fn build_chunk_mesh(&mut self) {
+    pub fn build_chunk_mesh(density: &[i8; DENSITY_SIZE]) -> Arc<Mesh> {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
         for addr in 0..CHUNK_SIZE {
             let pos = LocalPos::from_addr(addr, false);
-            self.polygonize_cell(pos, &mut mesh);
+            Self::polygonize_cell(pos, &mut mesh, density);
         }
-        self.mesh = Arc::new(mesh);
-        self.revision += 1;
+        Arc::new(mesh)
     }
 
-    fn polygonize_cell(&self, b_pos: LocalPos, mesh: &mut Mesh) {
-        let den_vals = self.get_density_corners(&b_pos);
+    fn polygonize_cell(b_pos: LocalPos, mesh: &mut Mesh, density: &[i8; DENSITY_SIZE]) {
+        let den_vals = Self::get_density_corners(density, &b_pos);
         let mut cube_idx: usize = 0;
 
         for i in 0..8 {
@@ -307,17 +310,32 @@ impl Chunk {
 }
 
 pub enum ChunkTask {
-    BuildMesh { pos: ChunkPos, chunk: Chunk },
-    Generation { pos: ChunkPos, surface_y: i32 },
+    BuildMesh {
+        pos: ChunkPos,
+        density: Arc<[i8; DENSITY_SIZE]>,
+        revision: u64,
+    },
+    Generation {
+        pos: ChunkPos,
+        surface_y: i32,
+    },
     Stop,
 }
 
 impl ChunkTask {
     pub fn execute(self) -> ChunkTaskRes {
         match self {
-            Self::BuildMesh { pos, mut chunk } => {
-                chunk.build_chunk_mesh();
-                ChunkTaskRes::BuildMesh { pos, chunk }
+            Self::BuildMesh {
+                pos,
+                density,
+                revision,
+            } => {
+                let mesh = Chunk::build_chunk_mesh(&density);
+                ChunkTaskRes::BuildMesh {
+                    pos,
+                    mesh,
+                    revision: revision + 1,
+                }
             }
             Self::Generation { pos, surface_y } => {
                 let chunk = Chunk::flat(pos.y, surface_y);
@@ -329,8 +347,15 @@ impl ChunkTask {
 }
 
 pub enum ChunkTaskRes {
-    BuildMesh { pos: ChunkPos, chunk: Chunk },
-    Generation { pos: ChunkPos, chunk: Chunk },
+    BuildMesh {
+        pos: ChunkPos,
+        mesh: Arc<Mesh>,
+        revision: u64,
+    },
+    Generation {
+        pos: ChunkPos,
+        chunk: Chunk,
+    },
     Stop,
 }
 

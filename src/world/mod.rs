@@ -227,6 +227,16 @@ impl World {
         }
     }
 
+    pub fn chunk_to_game_obj(chunk: &Chunk, pos: ChunkPos) -> GO {
+        GO::new(
+            chunk.mesh.clone(),
+            pos.to_vec3(),
+            Vec3::ZERO,
+            Vec3::ONE,
+            Some(chunk.revision),
+        )
+    }
+
     pub fn chunk_objects(&self) -> Vec<GO> {
         self.columns
             .iter()
@@ -235,11 +245,9 @@ impl World {
                     if chunk.mesh.vertices.is_empty() {
                         return None;
                     }
-                    Some(GO::new(
-                        chunk.mesh.clone(),
-                        ChunkPos::from_column_addr(*addr, *y).to_vec3(),
-                        Vec3::ZERO,
-                        Vec3::ONE,
+                    Some(Self::chunk_to_game_obj(
+                        chunk,
+                        ChunkPos::from_column_addr(*addr, *y),
                     ))
                 })
             })

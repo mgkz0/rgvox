@@ -1,17 +1,19 @@
 pub mod allocator;
 pub mod descriptor;
 pub mod device;
+pub mod gpu_mesh;
 pub mod instance;
-pub mod mesh;
 pub mod renderer;
 pub mod shaders;
 pub mod surface;
 
+use crate::backend::vulkan::gpu_mesh::GPUMesh;
 use crate::backend::vulkan::renderer::VulkanRenderer;
 use crate::backend::{GraphicsBackend, GraphicsError};
-use crate::objects::GO;
 use crate::objects::camera::Camera;
 use crate::objects::ubo::UBO;
+use crate::objects::{GO, ObjectId};
+use std::collections::HashMap;
 use std::sync::Arc;
 use vulkano::buffer::Subbuffer;
 use vulkano::command_buffer::PrimaryAutoCommandBuffer;
@@ -48,6 +50,7 @@ pub struct VulkanBackend {
     descr_set_allocator: Option<Arc<StandardDescriptorSetAllocator>>,
     uniform_buffers: Vec<Subbuffer<[UBO]>>,
     alloc_object_count: usize,
+    gpu_meshes: HashMap<ObjectId, GPUMesh>,
 }
 
 impl GraphicsBackend for VulkanBackend {
@@ -183,6 +186,7 @@ impl VulkanBackend {
             prev_fence_idx: 0,
             uniform_buffers: Vec::new(),
             alloc_object_count: 0,
+            gpu_meshes: HashMap::new(),
         })
     }
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use glam::{EulerRot, Mat4, Vec3};
 
-use crate::objects::mesh::Mesh;
+use crate::{objects::mesh::Mesh, world::chunk::ChunkPos};
 
 pub mod block;
 pub mod camera;
@@ -11,21 +11,28 @@ pub mod mesh;
 pub mod player;
 pub mod ubo;
 
+#[derive(Hash, PartialEq, Eq)]
+pub enum ObjectId {
+    Chunk(ChunkPos),
+}
+
 // Game Object
 pub struct GO {
     pub mesh: Arc<Mesh>,
     pub pos: Vec3,
     pub rot: Vec3,
     pub scale: Vec3,
+    pub revision: Option<u64>,
 }
 
 impl GO {
-    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3) -> Self {
+    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3, revision: Option<u64>) -> Self {
         Self {
             mesh,
             pos,
             rot,
             scale,
+            revision,
         }
     }
 

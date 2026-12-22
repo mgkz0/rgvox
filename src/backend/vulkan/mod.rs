@@ -70,7 +70,7 @@ impl VulkanBackend {
         })
     }
 
-    fn init_from_runtime(
+    pub fn init_from_runtime(
         &mut self,
         window: &Arc<Window>,
         objects: &HashMap<ObjectId, GO>,
@@ -100,7 +100,7 @@ impl VulkanBackend {
         Ok(())
     }
 
-    fn resize(
+    pub fn resize(
         &mut self,
         size: PhysicalSize<u32>,
         objects: &HashMap<ObjectId, GO>,
@@ -118,7 +118,12 @@ impl VulkanBackend {
         self.command_buffers = self.get_command_buffers();
     }
 
-    fn draw(&mut self, objects: &HashMap<ObjectId, GO>, camera: &Camera, size: PhysicalSize<u32>) {
+    pub fn draw(
+        &mut self,
+        objects: &HashMap<ObjectId, GO>,
+        camera: &Camera,
+        size: PhysicalSize<u32>,
+    ) {
         if self.update_gpu_objects(objects, camera) {
             self.command_buffers = self.get_command_buffers();
         }

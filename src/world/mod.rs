@@ -238,20 +238,19 @@ impl World {
         )
     }
 
-    pub fn chunk_objects(&self) -> Vec<GO> {
-        self.columns
-            .iter()
-            .flat_map(|(addr, column)| {
-                column.chunks.iter().filter_map(|(y, chunk)| {
-                    if chunk.mesh.vertices.is_empty() {
-                        return None;
-                    }
-                    Some(Self::chunk_to_game_obj(
-                        chunk,
-                        ChunkPos::from_column_addr(*addr, *y),
-                    ))
-                })
-            })
-            .collect()
+    pub fn chunk_objects(&self) -> HashMap<ObjectId, GO> {
+        let mut objects = HashMap::new();
+
+        for (addr, column) in &self.columns {
+            for (y, chunk) in &column.chunks {
+                if chunk.mesh.vertices.is_empty() {
+                    continue;
+                }
+                let pos = ChunkPos::from_column_addr(*addr, *y);
+                let go = Self::chunk_to_game_obj(&chunk, pos);
+                objects.insert(ObjectId::Chunk(pos), go);
+            }
+        }
+        objects
     }
 }

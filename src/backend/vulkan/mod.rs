@@ -48,7 +48,8 @@ pub struct VulkanBackend {
     prev_fence_idx: usize,
     descr_set_allocator: Option<Arc<StandardDescriptorSetAllocator>>,
     alloc_object_count: usize,
-    gpu_objects: HashMap<ObjectId, GPUObject>, 
+    gpu_objects: HashMap<ObjectId, GPUObject>,
+    prev_camera: Option<Camera>,
 }
 
 impl GraphicsBackend for VulkanBackend {
@@ -184,6 +185,7 @@ impl VulkanBackend {
             prev_fence_idx: 0,
             alloc_object_count: 0,
             gpu_objects: HashMap::new(),
+            prev_camera: None,
         })
     }
 }

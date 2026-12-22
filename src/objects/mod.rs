@@ -11,7 +11,7 @@ pub mod mesh;
 pub mod player;
 pub mod ubo;
 
-#[derive(Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
 pub enum ObjectId {
     Chunk(ChunkPos),
 }

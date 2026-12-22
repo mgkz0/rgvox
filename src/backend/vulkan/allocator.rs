@@ -1,7 +1,7 @@
 use crate::{
-    backend::vulkan::{VulkanBackend, gpu_object::GPUObject}, objects::{GO, camera::Camera, ubo::UBO},
+    backend::vulkan::{VulkanBackend, gpu_object::GPUObject}, objects::{GO, ObjectId, camera::Camera, ubo::UBO},
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use vulkano::{
     buffer::{Buffer, BufferContents, BufferCreateInfo, BufferUsage, Subbuffer},
     command_buffer::{
@@ -148,7 +148,7 @@ impl VulkanBackend {
         command_buffers
     }
 
-    pub fn set_buffers(&mut self, objects: &[GO], camera: &Camera) {
+    pub fn set_buffers(&mut self, objects: &HashMap<ObjectId, GO>, camera: &Camera) {
         let (c_buffers, u_buffers) = self.get_objects_buffers(objects, camera);
         self.command_buffers = c_buffers;
         self.uniform_buffers = u_buffers;

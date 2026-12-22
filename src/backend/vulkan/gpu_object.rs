@@ -26,12 +26,22 @@ impl VulkanBackend {
         GPUMesh { vertices, indices }
     }
 
+    pub fn get_ubo(&self, object: &GO, camera: &Camera) -> UBO {
+        let aspect_ratio = self.renderer.as_ref().unwrap().aspect_ratio();
+        UBO::new(
+            object.model_mat(),
+            camera.view_mat(),
+            camera.proj_mat(aspect_ratio),
+        )
+    }
+
     pub fn build_gpu_object(&self, object: &GO, camera: &Camera) -> GPUObject {
         let renderer = self.renderer.as_ref().unwrap();
         let pipeline_layout = renderer.pipeline.layout();
         let set_layout = pipeline_layout.set_layouts()[0].clone();
 
-        let uniform_buffer = self.get_uniform_buffer(object, camera);
+        let ubo = self.get_ubo(object, camera);
+        let uniform_buffer = self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER);
         let descriptor_set = self.get_descriptor_set(set_layout, uniform_buffer.clone());
         let mesh = self.build_gpu_mesh(object.mesh.clone());
         GPUObject::new(mesh, uniform_buffer, descriptor_set, object.revision)
@@ -47,11 +57,12 @@ impl VulkanBackend {
     }
 
     fn update_gpu_object_ubo(&mut self, id: &ObjectId, cpu_object: &GO, camera: &Camera) {
-        let uniform_buffer = self.get_uniform_buffer(cpu_object, camera);
+        let ubo = self.get_ubo(cpu_object, camera);
         let Some(gpu_object) = self.gpu_objects.get_mut(id) else {
             return;
         };
-        gpu_object.uniform_buffer = Arc::new(uniform_buffer);
+        let mut buffer = gpu_object.uniform_buffer.write().unwrap();
+        buffer[0] = ubo;
     }
 
     /// return true if command buffers recreation needed

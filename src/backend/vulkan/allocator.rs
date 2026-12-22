@@ -47,16 +47,6 @@ impl VulkanBackend {
         .unwrap()
     }
 
-    pub fn get_uniform_buffer(&self, object: &GO, camera: &Camera) -> Subbuffer<[UBO]> {
-        let aspect_ratio = self.renderer.as_ref().unwrap().aspect_ratio();
-        let ubo = UBO::new(
-            object.model_mat(),
-            camera.view_mat(),
-            camera.proj_mat(aspect_ratio),
-        );
-        self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER)
-    }
-
     pub fn create_command_buffer_allocator(&self) -> Arc<StandardCommandBufferAllocator> {
         Arc::new(StandardCommandBufferAllocator::new(
             self.device.as_ref().unwrap().clone(),

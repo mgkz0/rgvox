@@ -1,21 +1,18 @@
 pub mod allocator;
-pub mod descriptor;
 pub mod device;
-pub mod instance;
 pub mod gpu_object;
+pub mod instance;
 pub mod renderer;
 pub mod shaders;
 pub mod surface;
 
-use crate::backend::vulkan::gpu_object::{GPUObject};
+use crate::backend::GraphicsError;
+use crate::backend::vulkan::gpu_object::GPUObject;
 use crate::backend::vulkan::renderer::VulkanRenderer;
-use crate::backend::{GraphicsBackend, GraphicsError};
-use crate::objects::{GO, ObjectId};
 use crate::objects::camera::Camera;
-use crate::objects::ubo::UBO;
+use crate::objects::{GO, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
-use vulkano::buffer::Subbuffer;
 use vulkano::command_buffer::PrimaryAutoCommandBuffer;
 use vulkano::command_buffer::allocator::StandardCommandBufferAllocator;
 use vulkano::descriptor_set::allocator::StandardDescriptorSetAllocator;
@@ -52,11 +49,31 @@ pub struct VulkanBackend {
     prev_camera: Option<Camera>,
 }
 
-impl GraphicsBackend for VulkanBackend {
+impl VulkanBackend {
+    pub fn new(event_loop: &EventLoop<()>) -> Result<Self, GraphicsError> {
+        let instance = Self::init_instance(event_loop)?;
+        Ok(Self {
+            instance,
+            device: None,
+            surface: None,
+            queue: None,
+            renderer: None,
+            mem_allocator: None,
+            cbuffer_allocator: None,
+            descr_set_allocator: None,
+            command_buffers: Vec::new(),
+            fences: Vec::new(),
+            prev_fence_idx: 0,
+            alloc_object_count: 0,
+            gpu_objects: HashMap::new(),
+            prev_camera: None,
+        })
+    }
+
     fn init_from_runtime(
         &mut self,
         window: &Arc<Window>,
-        objects: &[GO],
+        objects: &HashMap<ObjectId, GO>,
         camera: &Camera,
     ) -> Result<(), GraphicsError> {
         //TODO add error handling for potential panics
@@ -78,11 +95,17 @@ impl GraphicsBackend for VulkanBackend {
             mem_allocator,
         ));
         self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
-        self.set_buffers(objects, camera);
+        self.update_gpu_objects(objects, camera);
+        self.command_buffers = self.get_command_buffers();
         Ok(())
     }
 
-    fn resize(&mut self, size: PhysicalSize<u32>, objects: &[GO], camera: &Camera) {
+    fn resize(
+        &mut self,
+        size: PhysicalSize<u32>,
+        objects: &HashMap<ObjectId, GO>,
+        camera: &Camera,
+    ) {
         self.renderer.as_mut().unwrap().recreate(
             size,
             self.surface.as_ref().unwrap().clone(),
@@ -91,13 +114,15 @@ impl GraphicsBackend for VulkanBackend {
         );
         self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
         self.prev_fence_idx = 0;
-        self.set_buffers(objects, camera);
+        self.update_gpu_objects(objects, camera);
+        self.command_buffers = self.get_command_buffers();
     }
 
-    fn draw(&mut self, objects: &[GO], camera: &Camera, size: PhysicalSize<u32>) {
-        if self.alloc_object_count != objects.len() {
-            self.set_buffers(objects, camera);
+    fn draw(&mut self, objects: &HashMap<ObjectId, GO>, camera: &Camera, size: PhysicalSize<u32>) {
+        if self.update_gpu_objects(objects, camera) {
+            self.command_buffers = self.get_command_buffers();
         }
+
         let (image_idx, suboptimal, acquire_future) = match swapchain::acquire_next_image(
             self.renderer.as_ref().unwrap().swapchain.clone(),
             None,
@@ -119,7 +144,6 @@ impl GraphicsBackend for VulkanBackend {
         if let Some(image_fence) = &self.fences[image_idx as usize] {
             image_fence.wait(None).unwrap();
         }
-        self.update_uniform_buffers(objects, camera, image_idx as usize);
 
         let previous_future = match self.fences[self.prev_fence_idx].clone() {
             // Create a NowFuture
@@ -165,27 +189,5 @@ impl GraphicsBackend for VulkanBackend {
                 None
             }
         };
-    }
-}
-
-impl VulkanBackend {
-    pub fn new(event_loop: &EventLoop<()>) -> Result<Self, GraphicsError> {
-        let instance = Self::init_instance(event_loop)?;
-        Ok(Self {
-            instance,
-            device: None,
-            surface: None,
-            queue: None,
-            renderer: None,
-            mem_allocator: None,
-            cbuffer_allocator: None,
-            descr_set_allocator: None,
-            command_buffers: Vec::new(),
-            fences: Vec::new(),
-            prev_fence_idx: 0,
-            alloc_object_count: 0,
-            gpu_objects: HashMap::new(),
-            prev_camera: None,
-        })
     }
 }

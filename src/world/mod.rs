@@ -9,7 +9,8 @@ use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::{GO, ObjectId, block::Block}, world::{
+    objects::{GO, ObjectId, block::Block},
+    world::{
         chunk::{ChunkPos, ChunkTask, ChunkTaskRes, LocalPos},
         threads::ThreadPool,
     },

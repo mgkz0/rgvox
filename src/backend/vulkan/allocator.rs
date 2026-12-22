@@ -1,5 +1,6 @@
 use crate::{
-    backend::vulkan::{VulkanBackend, gpu_object::GPUObject}, objects::{GO, ObjectId, camera::Camera, ubo::UBO},
+    backend::vulkan::{VulkanBackend, gpu_object::GPUObject},
+    objects::{GO, ObjectId, camera::Camera, ubo::UBO},
 };
 use std::{collections::HashMap, sync::Arc};
 use vulkano::{
@@ -47,8 +48,7 @@ impl VulkanBackend {
     }
 
     pub fn get_uniform_buffer(&self, object: &GO, camera: &Camera) -> Subbuffer<[UBO]> {
-        let extent = self.renderer.as_ref().unwrap().swapchain.image_extent();
-        let aspect_ratio = extent[0] as f32 / extent[1] as f32;
+        let aspect_ratio = self.renderer.as_ref().unwrap().aspect_ratio();
         let ubo = UBO::new(
             object.model_mat(),
             camera.view_mat(),
@@ -97,7 +97,7 @@ impl VulkanBackend {
         .unwrap()
     }
 
-    pub fn build_command_buffers(&mut self) -> Vec<Arc<PrimaryAutoCommandBuffer>> {
+    pub fn get_command_buffers(&mut self) -> Vec<Arc<PrimaryAutoCommandBuffer>> {
         let mut command_buffers: Vec<Arc<PrimaryAutoCommandBuffer>> = Vec::new();
         let renderer = self.renderer.as_ref().unwrap();
         let pipeline_layout = renderer.pipeline.layout();
@@ -122,7 +122,9 @@ impl VulkanBackend {
                     .unwrap();
 
                 for object in self.gpu_objects.values() {
-                    builder.bind_vertex_buffers(0, object.mesh.vertices.clone()).unwrap();
+                    builder
+                        .bind_vertex_buffers(0, object.mesh.vertices.clone())
+                        .unwrap();
                     builder
                         .bind_descriptor_sets(
                             PipelineBindPoint::Graphics,
@@ -137,7 +139,9 @@ impl VulkanBackend {
                             .draw_indexed(indices.len() as u32, 1, 0, 0, 0)
                             .unwrap();
                     } else {
-                        builder.draw(object.mesh.vertices.len() as u32, 1, 0, 0).unwrap();
+                        builder
+                            .draw(object.mesh.vertices.len() as u32, 1, 0, 0)
+                            .unwrap();
                     };
                 }
 
@@ -146,28 +150,5 @@ impl VulkanBackend {
             }
         }
         command_buffers
-    }
-
-    pub fn set_buffers(&mut self, objects: &HashMap<ObjectId, GO>, camera: &Camera) {
-        let (c_buffers, u_buffers) = self.get_objects_buffers(objects, camera);
-        self.command_buffers = c_buffers;
-        self.uniform_buffers = u_buffers;
-        self.alloc_object_count = objects.len();
-    }
-
-    pub fn update_uniform_buffers(&self, camera: &Camera) {
-        let extent = self.renderer.as_ref().unwrap().swapchain.image_extent();
-        let aspect_ratio = extent[0] as f32 / extent[1] as f32;
-
-        for object in self.gpu_objects.values() {
-            let ubo = UBO::new(
-                object.model_mat(),
-                camera.view_mat(),
-                camera.proj_mat(aspect_ratio),
-            );
-
-            let mut buffer = object.uniform_buffer.write().unwrap();
-            buffer[0] = ubo;
-        }
     }
 }

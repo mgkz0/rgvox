@@ -27,14 +27,21 @@ pub struct GO {
 }
 
 impl GO {
-    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3, revision: Option<u64>, id: ObjectId) -> Self {
+    pub fn new(
+        mesh: Arc<Mesh>,
+        pos: Vec3,
+        rot: Vec3,
+        scale: Vec3,
+        revision: Option<u64>,
+        id: ObjectId,
+    ) -> Self {
         Self {
             mesh,
             pos,
             rot,
             scale,
             revision,
-            id
+            id,
         }
     }
 

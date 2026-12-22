@@ -18,6 +18,7 @@ pub enum ObjectId {
 
 // Game Object
 pub struct GO {
+    pub id: ObjectId,
     pub mesh: Arc<Mesh>,
     pub pos: Vec3,
     pub rot: Vec3,
@@ -26,13 +27,14 @@ pub struct GO {
 }
 
 impl GO {
-    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3, revision: Option<u64>) -> Self {
+    pub fn new(mesh: Arc<Mesh>, pos: Vec3, rot: Vec3, scale: Vec3, revision: Option<u64>, id: ObjectId) -> Self {
         Self {
             mesh,
             pos,
             rot,
             scale,
             revision,
+            id
         }
     }
 

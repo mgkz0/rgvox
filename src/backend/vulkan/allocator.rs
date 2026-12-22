@@ -1,6 +1,5 @@
 use crate::{
-    backend::vulkan::VulkanBackend,
-    objects::{GO, camera::Camera, ubo::UBO},
+    backend::vulkan::{VulkanBackend, gpu_object::GPUObject}, objects::{GO, camera::Camera, ubo::UBO},
 };
 use std::sync::Arc;
 use vulkano::{
@@ -98,17 +97,10 @@ impl VulkanBackend {
         .unwrap()
     }
 
-    pub fn get_objects_buffers(
-        &mut self,
-        objects: &[GO],
-        camera: &Camera,
-    ) -> (Vec<Arc<PrimaryAutoCommandBuffer>>, Vec<Subbuffer<[UBO]>>) {
+    pub fn build_command_buffers(&mut self) -> Vec<Arc<PrimaryAutoCommandBuffer>> {
         let mut command_buffers: Vec<Arc<PrimaryAutoCommandBuffer>> = Vec::new();
-        let mut uniform_buffers: Vec<Subbuffer<[UBO]>> = Vec::new();
         let renderer = self.renderer.as_ref().unwrap();
         let pipeline_layout = renderer.pipeline.layout();
-        let set_layout = pipeline_layout.set_layouts()[0].clone();
-
         unsafe {
             for fb in renderer.framebuffers.iter() {
                 let mut builder =
@@ -129,29 +121,23 @@ impl VulkanBackend {
                     .bind_pipeline_graphics(renderer.pipeline.clone())
                     .unwrap();
 
-                for object in objects {
-                    let (vertices, indices) = self.get_mesh_buffers(object.mesh.clone());
-                    let uniform_buffer = self.get_uniform_buffer(object, camera);
-                    let descriptor_set =
-                        self.get_descriptor_set(set_layout.clone(), uniform_buffer.clone());
-                    uniform_buffers.push(uniform_buffer);
-
-                    builder.bind_vertex_buffers(0, vertices.clone()).unwrap();
+                for object in self.gpu_objects.values() {
+                    builder.bind_vertex_buffers(0, object.mesh.vertices.clone()).unwrap();
                     builder
                         .bind_descriptor_sets(
                             PipelineBindPoint::Graphics,
                             pipeline_layout.clone(),
                             0,
-                            descriptor_set,
+                            object.descriptor_set.clone(),
                         )
                         .unwrap();
-                    if let Some(indices) = indices {
+                    if let Some(indices) = object.mesh.indices.as_ref() {
                         builder.bind_index_buffer(indices.clone()).unwrap();
                         builder
                             .draw_indexed(indices.len() as u32, 1, 0, 0, 0)
                             .unwrap();
                     } else {
-                        builder.draw(vertices.len() as u32, 1, 0, 0).unwrap();
+                        builder.draw(object.mesh.vertices.len() as u32, 1, 0, 0).unwrap();
                     };
                 }
 
@@ -159,7 +145,7 @@ impl VulkanBackend {
                 command_buffers.push(builder.build().unwrap());
             }
         }
-        (command_buffers, uniform_buffers)
+        command_buffers
     }
 
     pub fn set_buffers(&mut self, objects: &[GO], camera: &Camera) {
@@ -169,20 +155,18 @@ impl VulkanBackend {
         self.alloc_object_count = objects.len();
     }
 
-    pub fn update_uniform_buffers(&self, objects: &[GO], camera: &Camera, image_idx: usize) {
+    pub fn update_uniform_buffers(&self, camera: &Camera) {
         let extent = self.renderer.as_ref().unwrap().swapchain.image_extent();
         let aspect_ratio = extent[0] as f32 / extent[1] as f32;
 
-        for (object_idx, object) in objects.iter().enumerate() {
-            let buffer_idx = image_idx * objects.len() + object_idx;
-
+        for object in self.gpu_objects.values() {
             let ubo = UBO::new(
                 object.model_mat(),
                 camera.view_mat(),
                 camera.proj_mat(aspect_ratio),
             );
 
-            let mut buffer = self.uniform_buffers[buffer_idx].write().unwrap();
+            let mut buffer = object.uniform_buffer.write().unwrap();
             buffer[0] = ubo;
         }
     }

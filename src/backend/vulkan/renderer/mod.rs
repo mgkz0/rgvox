@@ -277,4 +277,9 @@ impl VulkanRenderer {
         )
         .unwrap()
     }
+
+    pub fn aspect_ratio(&self) -> f32 {
+        let extent = self.swapchain.image_extent();
+        extent[0] as f32 / extent[1] as f32
+    }
 }

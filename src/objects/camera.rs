@@ -1,5 +1,6 @@
 use glam::{Mat4, Vec3, camera};
 
+#[derive(Clone, Copy)]
 pub struct Camera {
     pub pos: Vec3,
     pub rot: Vec3,

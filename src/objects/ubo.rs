@@ -1,6 +1,8 @@
 use glam::Mat4;
 use vulkano::buffer::BufferContents;
 
+use crate::objects::{GO, camera::Camera};
+
 #[repr(C)]
 #[derive(BufferContents, Clone, Copy)]
 pub struct UBO {

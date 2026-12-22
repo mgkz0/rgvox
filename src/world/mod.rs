@@ -9,7 +9,7 @@ use glam::Vec3;
 
 use self::{chunk::Chunk, column::Column};
 use crate::{
-    objects::{GO, block::Block},
+    objects::{GO, ObjectId, block::Block},
     world::{
         chunk::{ChunkPos, ChunkTask, ChunkTaskRes, LocalPos},
         threads::ThreadPool,
@@ -227,22 +227,30 @@ impl World {
         }
     }
 
-    pub fn chunk_objects(&self) -> Vec<GO> {
-        self.columns
-            .iter()
-            .flat_map(|(addr, column)| {
-                column.chunks.iter().filter_map(|(y, chunk)| {
-                    if chunk.mesh.vertices.is_empty() {
-                        return None;
-                    }
-                    Some(GO::new(
-                        chunk.mesh.clone(),
-                        ChunkPos::from_column_addr(*addr, *y).to_vec3(),
-                        Vec3::ZERO,
-                        Vec3::ONE,
-                    ))
-                })
-            })
-            .collect()
+    pub fn chunk_to_game_obj(chunk: &Chunk, pos: ChunkPos) -> GO {
+        GO::new(
+            chunk.mesh.clone(),
+            pos.to_vec3(),
+            Vec3::ZERO,
+            Vec3::ONE,
+            Some(chunk.revision),
+            ObjectId::Chunk(pos),
+        )
+    }
+
+    pub fn chunk_objects(&self) -> HashMap<ObjectId, GO> {
+        let mut objects = HashMap::new();
+
+        for (addr, column) in &self.columns {
+            for (y, chunk) in &column.chunks {
+                if chunk.mesh.vertices.is_empty() {
+                    continue;
+                }
+                let pos = ChunkPos::from_column_addr(*addr, *y);
+                let go = Self::chunk_to_game_obj(&chunk, pos);
+                objects.insert(ObjectId::Chunk(pos), go);
+            }
+        }
+        objects
     }
 }

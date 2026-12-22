@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::backend::{GraphicsBackend, vulkan::VulkanBackend};
+use crate::backend::vulkan::VulkanBackend;
 use crate::objects::player::{
     DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, ViewMode,
 };
@@ -29,7 +29,7 @@ pub struct App {
     pub height: u32,
     pub width: u32,
     pub window: Option<Arc<Window>>,
-    pub backend: Box<dyn GraphicsBackend>,
+    pub backend: VulkanBackend,
     pub world: World,
     pub player: Player,
     pub last_frame: Instant,
@@ -131,7 +131,7 @@ impl App {
             height,
             width,
             window: None,
-            backend: Box::new(backend),
+            backend,
             player: Player::new(
                 spawn_pos,
                 DEFAULT_PLAYER_ROT,

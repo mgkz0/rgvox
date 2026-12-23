@@ -30,6 +30,11 @@ impl VulkanBackend {
         pipeline_layout.set_layouts()[binding].clone()
     }
 
+    pub fn image_count(&self) -> usize {
+        let renderer = self.renderer.as_ref().unwrap();
+        renderer.color_images.len()
+    }
+
     pub fn build_gpu_mesh(&self, mesh: Arc<Mesh>) -> GPUMesh {
         let vertices = self.get_gpu_buffer(&mesh.vertices, BufferUsage::VERTEX_BUFFER);
         let indices = match mesh.indices.as_ref() {
@@ -58,15 +63,15 @@ impl VulkanBackend {
     }
 
     pub fn build_gpu_camera(&self, camera: &Camera) -> GPUCamera {
-        let images_count = self.renderer.as_ref().unwrap().color_images.len();
+        let images_count = self.image_count();
         let ubo = camera.to_ubo(self.aspect_ratio());
         let layout = self.descriptor_set_layout(1);
 
-        let uniform_buffers = Vec::new();
-        let descriptor_sets = Vec::new();
+        let mut uniform_buffers = Vec::new();
+        let mut descriptor_sets = Vec::new();
         for _ in 0..images_count {
             let uniform_buffer = self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER);
-            let descriptor_set = self.get_descriptor_set(layout, uniform_buffer.clone());
+            let descriptor_set = self.get_descriptor_set(layout.clone(), uniform_buffer.clone());
             uniform_buffers.push(Arc::new(uniform_buffer));
             descriptor_sets.push(descriptor_set);
         }

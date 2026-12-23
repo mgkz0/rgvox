@@ -115,7 +115,14 @@ impl VulkanBackend {
         );
         self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
         self.prev_fence_idx = 0;
-        self.update_gpu_camera_ubo(camera);
+        let gpu_camera = self.gpu_camera.as_ref().unwrap();
+        if gpu_camera.uniform_buffers.len() != self.image_count() {
+            self.gpu_camera = Some(self.build_gpu_camera(camera));
+        } else {
+            for i in 0..self.image_count() {
+                self.update_gpu_camera_ubo(camera, i);
+            }
+        }
         self.update_gpu_objects(objects);
         self.command_buffers = self.get_command_buffers();
     }
@@ -151,6 +158,8 @@ impl VulkanBackend {
         if let Some(image_fence) = &self.fences[image_idx as usize] {
             image_fence.wait(None).unwrap();
         }
+
+        self.update_gpu_camera_ubo(camera, image_idx as usize);
 
         let previous_future = match self.fences[self.prev_fence_idx].clone() {
             // Create a NowFuture

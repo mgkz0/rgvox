@@ -1,5 +1,7 @@
 use glam::{Mat4, Vec3, camera};
 
+use crate::objects::ubo::CameraUBO;
+
 #[derive(Clone, Copy)]
 pub struct Camera {
     pub pos: Vec3,
@@ -52,5 +54,9 @@ impl Camera {
         self.rot.x += dy * self.sens;
         let limit = 89.0_f32.to_radians();
         self.rot.x = self.rot.x.clamp(-limit, limit);
+    }
+
+    pub fn to_ubo(&self, aspect_ratio: f32) -> CameraUBO {
+        CameraUBO::new(self.view_mat(), self.proj_mat(aspect_ratio))
     }
 }

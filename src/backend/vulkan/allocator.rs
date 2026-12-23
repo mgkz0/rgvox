@@ -1,6 +1,10 @@
 use crate::{
     backend::vulkan::{VulkanBackend, gpu_object::GPUObject},
-    objects::{GO, ObjectId, camera::Camera, ubo::UBO},
+    objects::{
+        GO, ObjectId,
+        camera::Camera,
+        ubo::{CameraUBO, ObjectUBO},
+    },
 };
 use std::{collections::HashMap, sync::Arc};
 use vulkano::{
@@ -47,16 +51,6 @@ impl VulkanBackend {
         .unwrap()
     }
 
-    pub fn get_uniform_buffer(&self, object: &GO, camera: &Camera) -> Subbuffer<[UBO]> {
-        let aspect_ratio = self.renderer.as_ref().unwrap().aspect_ratio();
-        let ubo = UBO::new(
-            object.model_mat(),
-            camera.view_mat(),
-            camera.proj_mat(aspect_ratio),
-        );
-        self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER)
-    }
-
     pub fn create_command_buffer_allocator(&self) -> Arc<StandardCommandBufferAllocator> {
         Arc::new(StandardCommandBufferAllocator::new(
             self.device.as_ref().unwrap().clone(),
@@ -83,10 +77,10 @@ impl VulkanBackend {
         ))
     }
 
-    pub fn get_descriptor_set(
+    pub fn get_descriptor_set<T>(
         &self,
         layout: Arc<DescriptorSetLayout>,
-        buffer: Subbuffer<[UBO]>,
+        buffer: Subbuffer<[T]>,
     ) -> Arc<DescriptorSet> {
         DescriptorSet::new(
             self.descr_set_allocator.as_ref().unwrap().clone(),
@@ -102,7 +96,7 @@ impl VulkanBackend {
         let renderer = self.renderer.as_ref().unwrap();
         let pipeline_layout = renderer.pipeline.layout();
         unsafe {
-            for fb in renderer.framebuffers.iter() {
+            for (image_idx, fb) in renderer.framebuffers.iter().enumerate() {
                 let mut builder =
                     self.get_command_buffer_builder(CommandBufferUsage::MultipleSubmit);
 
@@ -130,7 +124,11 @@ impl VulkanBackend {
                             PipelineBindPoint::Graphics,
                             pipeline_layout.clone(),
                             0,
-                            object.descriptor_set.clone(),
+                            (
+                                object.descriptor_set.clone(),
+                                self.gpu_camera.as_ref().unwrap().descriptor_sets[image_idx]
+                                    .clone(),
+                            ),
                         )
                         .unwrap();
                     if let Some(indices) = object.mesh.indices.as_ref() {

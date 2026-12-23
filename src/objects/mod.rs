@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use glam::{EulerRot, Mat4, Vec3};
 
-use crate::{objects::mesh::Mesh, world::chunk::ChunkPos};
+use crate::{
+    objects::{mesh::Mesh, ubo::ObjectUBO},
+    world::chunk::ChunkPos,
+};
 
 pub mod block;
 pub mod camera;
@@ -59,5 +62,9 @@ impl GO {
 
     pub fn model_mat(&self) -> Mat4 {
         self.translate_mat() * self.rot_mat() * self.scale_mat()
+    }
+
+    pub fn to_ubo(&self) -> ObjectUBO {
+        ObjectUBO::new(self.model_mat())
     }
 }

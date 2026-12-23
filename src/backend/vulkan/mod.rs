@@ -7,12 +7,14 @@ pub mod shaders;
 pub mod surface;
 
 use crate::backend::GraphicsError;
-use crate::backend::vulkan::gpu_object::GPUObject;
+use crate::backend::vulkan::gpu_object::{GPUCamera, GPUObject};
 use crate::backend::vulkan::renderer::VulkanRenderer;
 use crate::objects::camera::Camera;
+use crate::objects::ubo::CameraUBO;
 use crate::objects::{GO, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
+use vulkano::buffer::Subbuffer;
 use vulkano::command_buffer::PrimaryAutoCommandBuffer;
 use vulkano::command_buffer::allocator::StandardCommandBufferAllocator;
 use vulkano::descriptor_set::allocator::StandardDescriptorSetAllocator;
@@ -45,7 +47,7 @@ pub struct VulkanBackend {
     prev_fence_idx: usize,
     descr_set_allocator: Option<Arc<StandardDescriptorSetAllocator>>,
     gpu_objects: HashMap<ObjectId, GPUObject>,
-    prev_camera: Option<Camera>,
+    gpu_camera: Option<GPUCamera>,
 }
 
 impl VulkanBackend {
@@ -64,7 +66,7 @@ impl VulkanBackend {
             fences: Vec::new(),
             prev_fence_idx: 0,
             gpu_objects: HashMap::new(),
-            prev_camera: None,
+            gpu_camera: None,
         })
     }
 
@@ -93,7 +95,8 @@ impl VulkanBackend {
             mem_allocator,
         ));
         self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
-        self.update_gpu_objects(objects, camera);
+        self.update_gpu_objects(objects);
+        self.gpu_camera = Some(self.build_gpu_camera(camera));
         self.command_buffers = self.get_command_buffers();
         Ok(())
     }
@@ -112,7 +115,8 @@ impl VulkanBackend {
         );
         self.fences = vec![None; self.renderer.as_ref().unwrap().color_images.len()];
         self.prev_fence_idx = 0;
-        self.update_gpu_objects(objects, camera);
+        self.update_gpu_camera_ubo(camera);
+        self.update_gpu_objects(objects);
         self.command_buffers = self.get_command_buffers();
     }
 
@@ -122,7 +126,7 @@ impl VulkanBackend {
         camera: &Camera,
         size: PhysicalSize<u32>,
     ) {
-        if self.update_gpu_objects(objects, camera) {
+        if self.update_gpu_objects(objects) {
             self.command_buffers = self.get_command_buffers();
         }
 

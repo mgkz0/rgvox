@@ -4,7 +4,7 @@ use std::{
     thread,
 };
 
-use crate::world::chunk::{ChunkTask, ChunkTaskRes};
+use crate::world::chunks::chunk_tasks::{ChunkTask, ChunkTaskRes};
 
 pub struct ThreadPool {
     queue: Arc<Mutex<VecDeque<ChunkTask>>>,

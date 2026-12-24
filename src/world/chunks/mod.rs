@@ -1,3 +1,6 @@
+pub mod chunk_tasks;
+pub mod pos;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -5,165 +8,35 @@ use glam::Vec3;
 
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
-use crate::world::mc_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
+use crate::world::chunks::pos::LocalPos;
+use crate::world::marching_cube_tables::{CORNERS, EDGE_TABLE, EDGES, TRI_TABLE};
 use crate::world::*;
-
-fn morton_encode(v: i32) -> u64 {
-    let mut v = v as u64;
-    v = (v | (v << 16)) & 0x0000_FFFF_0000_FFFF;
-    v = (v | (v << 8)) & 0x00FF_00FF_00FF_00FF;
-    v = (v | (v << 4)) & 0x0F0F_0F0F_0F0F_0F0F;
-    v = (v | (v << 2)) & 0x3333_3333_3333_3333;
-    v = (v | (v << 1)) & 0x5555_5555_5555_5555;
-    v
-}
-
-fn morton_decode(v: u64) -> i32 {
-    let mut v = v & 0x5555_5555_5555_5555;
-    v = (v | (v >> 1)) & 0x3333_3333_3333_3333;
-    v = (v | (v >> 2)) & 0x0F0F_0F0F_0F0F_0F0F;
-    v = (v | (v >> 4)) & 0x00FF_00FF_00FF_00FF;
-    v = (v | (v >> 8)) & 0x0000_FFFF_0000_FFFF;
-    v = (v | (v >> 16)) & 0x0000_0000_FFFF_FFFF;
-    v as i32
-}
 
 fn interpolate(a: Vec3, b: Vec3, da: f32, db: f32) -> Vec3 {
     let t = da / (da - db);
     a + (b - a) * t
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ChunkPos {
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
+pub struct Column {
+    pub chunks: HashMap<i32, Chunk>,
 }
 
-impl ChunkPos {
-    pub fn new(x: i32, y: i32, z: i32) -> Self {
-        Self { x, y, z }
-    }
-    pub fn from_world_pos(pos: &Vec3) -> Self {
-        let x = pos.x.floor() as i32 / CHUNK_X_Z as i32;
-        let z = pos.z.floor() as i32 / CHUNK_X_Z as i32;
-        let y = pos.y.floor() as i32 / CHUNK_Y as i32;
-        Self::new(x, y, z)
-    }
-
-    pub fn column_addr(&self) -> u64 {
-        morton_encode(self.x) | morton_encode(self.z) << 1
-    }
-
-    pub fn from_column_addr(addr: u64, y: i32) -> Self {
-        let x = morton_decode(addr);
-        let z = morton_decode(addr >> 1);
-        Self::new(x, y, z)
-    }
-
-    pub fn neighboors_x_z(&self) -> [ChunkPos; 4] {
-        let (x, y, z) = (self.x, self.y, self.z);
-        [
-            ChunkPos::new(x + 1, y, z),
-            ChunkPos::new(x - 1, y, z),
-            ChunkPos::new(x, y, z + 1),
-            ChunkPos::new(x, y, z - 1),
-        ]
-    }
-
-    pub fn neighbors_y(&self) -> [ChunkPos; 2] {
-        [
-            ChunkPos::new(self.x, self.y - 1, self.z),
-            ChunkPos::new(self.x, self.y + 1, self.z),
-        ]
-    }
-
-    pub fn to_vec3(&self) -> Vec3 {
-        Vec3::new(
-            (self.x * CHUNK_X_Z as i32) as f32,
-            (self.y * CHUNK_Y as i32) as f32,
-            (self.z * CHUNK_X_Z as i32) as f32,
-        )
-    }
-}
-
-pub struct LocalPos {
-    max_x_z: u32,
-    max_y: u32,
-    pub x: u32,
-    pub y: u32,
-    pub z: u32,
-}
-
-impl LocalPos {
-    pub fn new(x: u32, y: u32, z: u32, max_x_z: u32, max_y: u32) -> Self {
+impl Column {
+    pub fn new(y: i32, chunk: Chunk) -> Self {
         Self {
-            max_x_z,
-            max_y,
-            x,
-            y,
-            z,
+            chunks: HashMap::from([(y, chunk)]),
         }
     }
-
-    pub fn area(&self) -> usize {
-        (self.max_x_z * self.max_x_z) as usize
+    pub fn get(&self, y: &i32) -> Option<&Chunk> {
+        self.chunks.get(y)
     }
 
-    pub fn addr(&self) -> usize {
-        self.y as usize * self.area() + self.z as usize * self.max_x_z as usize + self.x as usize
+    pub fn get_mut(&mut self, y: &i32) -> Option<&mut Chunk> {
+        self.chunks.get_mut(y)
     }
 
-    fn sizes(is_density: bool) -> (u32, u32) {
-        let (max_x_z, max_y) = match is_density {
-            true => (DENSITY_X_Z, DENSITY_Y),
-            false => (CHUNK_X_Z, CHUNK_Y),
-        };
-        (max_x_z, max_y)
-    }
-
-    pub fn from_addr(addr: usize, is_density: bool) -> Self {
-        let (max_x_z, max_y) = Self::sizes(is_density);
-        let addr = addr as u32;
-        let y = addr / (max_x_z * max_x_z);
-        let x = addr % max_x_z;
-        let z = (addr / max_x_z) % max_x_z;
-        Self::new(x, y, z, max_x_z, max_y)
-    }
-
-    pub fn from_world_pos(pos: &Vec3, is_density: bool) -> Self {
-        let (max_x_z, max_y) = Self::sizes(is_density);
-        let chunk_pos = ChunkPos::from_world_pos(pos);
-        let pos = pos.floor().as_ivec3();
-        let x = (pos.x - (chunk_pos.x * max_x_z as i32)) as u32;
-        let z = (pos.z - (chunk_pos.z * max_x_z as i32)) as u32;
-        let y = (pos.y - (chunk_pos.y * max_y as i32)) as u32;
-        Self::new(x, y, z, max_x_z, max_y)
-    }
-    fn check_chunk_bound(v: u32, size: u32) -> i32 {
-        if v.abs_diff(size) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
-            return 1;
-        } else if v.abs_diff(0) <= LAZY_BLOCKS_NEAR_CHUNK_BOUND {
-            return -1;
-        } else {
-            return 0;
-        }
-    }
-
-    pub fn near_chunk_bounds(&self) -> (i32, i32, i32) {
-        (
-            Self::check_chunk_bound(self.x, self.max_x_z),
-            Self::check_chunk_bound(self.y, self.max_y),
-            Self::check_chunk_bound(self.z, self.max_x_z),
-        )
-    }
-
-    pub fn to_world_pos(&self, chunk_pos: &ChunkPos) -> Vec3 {
-        Vec3::new(
-            self.x as f32 + (chunk_pos.x * self.max_x_z as i32) as f32,
-            self.y as f32 + (chunk_pos.y * self.max_y as i32) as f32,
-            self.z as f32 + (chunk_pos.z * self.max_x_z as i32) as f32,
-        )
+    pub fn insert(&mut self, y: i32, chunk: Chunk) {
+        self.chunks.insert(y, chunk);
     }
 }
 
@@ -308,63 +181,13 @@ impl Chunk {
     }
 }
 
-pub enum ChunkTask {
-    BuildMesh {
-        pos: ChunkPos,
-        density: Arc<[i8; DENSITY_SIZE]>,
-        revision: u64,
-    },
-    Generation {
-        pos: ChunkPos,
-        surface_y: i32,
-    },
-    Stop,
-}
-
-impl ChunkTask {
-    pub fn execute(self) -> ChunkTaskRes {
-        match self {
-            Self::BuildMesh {
-                pos,
-                density,
-                revision,
-            } => {
-                let mesh = Chunk::build_chunk_mesh(&density);
-                ChunkTaskRes::BuildMesh {
-                    pos,
-                    mesh,
-                    revision: revision + 1,
-                }
-            }
-            Self::Generation { pos, surface_y } => {
-                let chunk = Chunk::flat(pos.y, surface_y);
-                ChunkTaskRes::Generation { pos, chunk }
-            }
-            Self::Stop => ChunkTaskRes::Stop,
-        }
-    }
-}
-
-pub enum ChunkTaskRes {
-    BuildMesh {
-        pos: ChunkPos,
-        mesh: Arc<Mesh>,
-        revision: u64,
-    },
-    Generation {
-        pos: ChunkPos,
-        chunk: Chunk,
-    },
-    Stop,
-}
-
 #[cfg(test)]
 mod tests {
     use glam::Vec3;
 
     use crate::world::{
         CHUNK_X_Z, CHUNK_Y,
-        chunk::{ChunkPos, LocalPos},
+        chunks::pos::{ChunkPos, LocalPos},
     };
     // (world_pos, chunk_pos, block_loc_pos)
     fn get_test_poses() -> [(Vec3, ChunkPos, LocalPos); 4] {

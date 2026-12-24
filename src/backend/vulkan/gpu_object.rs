@@ -4,6 +4,7 @@ use std::sync::Arc;
 use vulkano::buffer::{BufferUsage, Subbuffer};
 use vulkano::descriptor_set::DescriptorSet;
 use vulkano::descriptor_set::layout::DescriptorSetLayout;
+use vulkano::memory::allocator::MemoryTypeFilter;
 use vulkano::pipeline::Pipeline;
 
 use crate::backend::vulkan::VulkanBackend;
@@ -36,9 +37,17 @@ impl VulkanBackend {
     }
 
     pub fn build_gpu_mesh(&self, mesh: Arc<Mesh>) -> GPUMesh {
-        let vertices = self.get_gpu_buffer(&mesh.vertices, BufferUsage::VERTEX_BUFFER);
+        let vertices = self.get_gpu_buffer(
+            &mesh.vertices,
+            BufferUsage::VERTEX_BUFFER,
+            MemoryTypeFilter::PREFER_DEVICE | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
+        );
         let indices = match mesh.indices.as_ref() {
-            Some(indices) => Some(self.get_gpu_buffer(&indices, BufferUsage::INDEX_BUFFER)),
+            Some(indices) => Some(self.get_gpu_buffer(
+                &indices,
+                BufferUsage::INDEX_BUFFER,
+                MemoryTypeFilter::PREFER_DEVICE | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
+            )),
             None => None,
         };
         GPUMesh { vertices, indices }
@@ -46,7 +55,11 @@ impl VulkanBackend {
 
     pub fn build_gpu_object(&self, object: &GO) -> GPUObject {
         let ubo = object.to_ubo();
-        let uniform_buffer = self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER);
+        let uniform_buffer = self.get_gpu_buffer(
+            &[ubo],
+            BufferUsage::UNIFORM_BUFFER,
+            MemoryTypeFilter::PREFER_DEVICE | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
+        );
         let descriptor_set =
             self.get_descriptor_set(self.descriptor_set_layout(0), uniform_buffer.clone());
         let mesh = self.build_gpu_mesh(object.mesh.clone());
@@ -70,7 +83,11 @@ impl VulkanBackend {
         let mut uniform_buffers = Vec::new();
         let mut descriptor_sets = Vec::new();
         for _ in 0..images_count {
-            let uniform_buffer = self.get_gpu_buffer(&[ubo], BufferUsage::UNIFORM_BUFFER);
+            let uniform_buffer = self.get_gpu_buffer(
+                &[ubo],
+                BufferUsage::UNIFORM_BUFFER,
+                MemoryTypeFilter::PREFER_DEVICE | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
+            );
             let descriptor_set = self.get_descriptor_set(layout.clone(), uniform_buffer.clone());
             uniform_buffers.push(Arc::new(uniform_buffer));
             descriptor_sets.push(descriptor_set);

@@ -28,7 +28,12 @@ impl VulkanBackend {
         Arc::new(StandardMemoryAllocator::new_default(device.clone()))
     }
 
-    pub fn get_gpu_buffer<T>(&self, data: &[T], usage: BufferUsage) -> Subbuffer<[T]>
+    pub fn get_gpu_buffer<T>(
+        &self,
+        data: &[T],
+        usage: BufferUsage,
+        type_filter: MemoryTypeFilter,
+    ) -> Subbuffer<[T]>
     where
         T: BufferContents + Copy,
     {
@@ -38,8 +43,7 @@ impl VulkanBackend {
             ..Default::default()
         };
         let alloc_info = AllocationCreateInfo {
-            memory_type_filter: MemoryTypeFilter::PREFER_DEVICE
-                | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
+            memory_type_filter: type_filter,
             ..Default::default()
         };
         Buffer::from_iter(

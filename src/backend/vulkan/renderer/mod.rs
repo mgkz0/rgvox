@@ -1,3 +1,5 @@
+pub mod images;
+
 use std::sync::Arc;
 
 use vulkano::image::ImageLayout;

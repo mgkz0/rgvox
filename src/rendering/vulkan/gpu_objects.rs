@@ -1,12 +1,56 @@
 use std::{collections::HashMap, sync::Arc};
 
-use vulkano::{buffer::BufferUsage, memory::allocator::MemoryTypeFilter};
+use vulkano::{
+    buffer::{BufferUsage, Subbuffer},
+    descriptor_set::DescriptorSet,
+    memory::allocator::MemoryTypeFilter,
+};
 
 use crate::{
-    backend::vulkan::gpu_object::{GPUCamera, GPUMesh, GPUObject},
-    objects::{GO, ObjectId, camera::Camera, mesh::Mesh},
+    objects::{
+        GO, ObjectId,
+        camera::Camera,
+        mesh::{Mesh, V},
+        ubo::{CameraUBO, ObjectUBO},
+    },
     rendering::vulkan::VulkanRender,
 };
+
+pub struct GPUMesh {
+    pub vertices: Subbuffer<[V]>,
+    pub indices: Option<Subbuffer<[u32]>>,
+}
+
+pub struct GPUObject {
+    pub mesh: Arc<GPUMesh>,
+    pub uniform_buffer: Arc<Subbuffer<[ObjectUBO]>>,
+    pub descriptor_set: Arc<DescriptorSet>,
+    pub revision: Option<u64>,
+}
+
+impl GPUObject {
+    pub fn new(
+        mesh: GPUMesh,
+        uniform_buffer: Subbuffer<[ObjectUBO]>,
+        descriptor_set: Arc<DescriptorSet>,
+        revision: Option<u64>,
+    ) -> Self {
+        Self {
+            mesh: Arc::new(mesh),
+            uniform_buffer: Arc::new(uniform_buffer),
+            descriptor_set,
+            revision,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct GPUCamera {
+    // for camera use Vecs now to syncronize between swapchain images because camera updates
+    // frequently.
+    pub uniform_buffers: Vec<Arc<Subbuffer<[CameraUBO]>>>,
+    pub descriptor_sets: Vec<Arc<DescriptorSet>>,
+}
 
 impl VulkanRender {
     pub fn build_gpu_camera(&self, camera: &Camera, resources_count: usize) -> GPUCamera {

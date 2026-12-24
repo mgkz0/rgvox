@@ -38,10 +38,8 @@ impl VulkanRender {
     pub fn recreate_swapchain(
         &mut self,
         size: PhysicalSize<u32>,
-        device: Arc<Device>,
-        surface: Arc<Surface>,
     ) -> (Arc<Swapchain>, Vec<Arc<Image>>) {
-        let create_info = Self::get_swapchain_create_info(size, &device, &surface);
+        let create_info = Self::get_swapchain_create_info(size, &self.device, &self.surface);
         self.swapchain.recreate(create_info).unwrap()
     }
 

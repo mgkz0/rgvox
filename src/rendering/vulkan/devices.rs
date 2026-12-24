@@ -1,4 +1,4 @@
-use crate::backend::GraphicsError;
+use crate::rendering::GraphicsError;
 use crate::rendering::vulkan::VulkanRender;
 use std::sync::Arc;
 use vulkano::device::physical::PhysicalDevice;

@@ -21,12 +21,15 @@ use vulkano::{
     render_pass::RenderPass,
     swapchain::{Surface, Swapchain},
 };
-use winit::{event_loop::ActiveEventLoop, window::Window};
+use winit::{dpi::PhysicalSize, event_loop::ActiveEventLoop, window::Window};
 
 use crate::{
-    backend::vulkan::gpu_object::{GPUCamera, GPUObject},
     objects::{GO, ObjectId, camera::Camera},
-    rendering::vulkan::{allocator::VulkanAllocator, frame_resources::FrameResource},
+    rendering::vulkan::{
+        allocator::VulkanAllocator,
+        frame_resources::FrameResource,
+        gpu_objects::{GPUCamera, GPUObject},
+    },
 };
 
 pub struct VulkanRender {
@@ -42,6 +45,7 @@ pub struct VulkanRender {
     pipeline: Arc<GraphicsPipeline>,
     gpu_objects: HashMap<ObjectId, GPUObject>,
     gpu_camera: Option<GPUCamera>,
+    prev_fence_idx: usize,
 }
 
 impl VulkanRender {
@@ -72,6 +76,7 @@ impl VulkanRender {
             frame_resources: Vec::new(),
             gpu_objects: HashMap::new(),
             gpu_camera: None,
+            prev_fence_idx: 0,
         };
         (renderer, color_images)
     }
@@ -87,8 +92,22 @@ impl VulkanRender {
         let gpu_camera = renderer.build_gpu_camera(camera, color_images.len());
         renderer.gpu_camera = Some(gpu_camera);
         renderer.update_gpu_objects(objects);
-        renderer.create_frame_resources(color_images);
+        renderer.frame_resources = renderer.create_frame_resources(color_images);
         renderer
+    }
+    /// recreate main rendering parts & return new swapchain color images
+    pub fn recreate(&mut self, size: PhysicalSize<u32>) -> Vec<Arc<Image>> {
+        let (swapchain, color_images) = self.recreate_swapchain(size);
+        self.swapchain = swapchain;
+        self.render_pass = Self::create_render_pass(self.device.clone(), self.swapchain.clone());
+        self.viewport.extent = size.into();
+        self.pipeline = Self::create_pipeline(
+            self.device.clone(),
+            self.render_pass.clone(),
+            self.viewport.clone(),
+        );
+        self.prev_fence_idx = 0;
+        color_images
     }
 
     pub fn aspect_ratio(&self) -> f32 {

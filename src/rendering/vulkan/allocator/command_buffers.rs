@@ -10,9 +10,11 @@ use vulkano::{
 };
 
 use crate::{
-    backend::vulkan::gpu_object::{GPUCamera, GPUObject},
     objects::ObjectId,
-    rendering::vulkan::allocator::VulkanAllocator,
+    rendering::vulkan::{
+        allocator::VulkanAllocator,
+        gpu_objects::{GPUCamera, GPUObject},
+    },
 };
 
 impl VulkanAllocator {

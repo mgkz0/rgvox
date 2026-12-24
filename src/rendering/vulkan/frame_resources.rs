@@ -57,7 +57,7 @@ impl VulkanRender {
         .unwrap()
     }
 
-    pub fn create_frame_resource(
+    pub fn build_frame_resource(
         &self,
         color_image: Arc<Image>,
         resource_idx: usize,
@@ -85,10 +85,25 @@ impl VulkanRender {
         FrameResource::new(framebuffer, color_image, depth_image, command_buffer)
     }
 
-    pub fn create_frame_resources(&mut self, color_images: Vec<Arc<Image>>) {
+    pub fn create_frame_resources(&mut self, color_images: Vec<Arc<Image>>) -> Vec<FrameResource> {
+        let mut resources = Vec::new();
         for (resource_idx, color_image) in color_images.iter().enumerate() {
-            let resource = self.create_frame_resource(color_image.clone(), resource_idx);
-            self.frame_resources.push(resource);
+            let resource = self.build_frame_resource(color_image.clone(), resource_idx);
+            resources.push(resource)
+        }
+        resources
+    }
+
+    pub fn recreate_resources_command_buffers(&mut self) {
+        for (resource_idx, resource) in self.frame_resources.iter_mut().enumerate() {
+            resource.command_buffer = self.allocator.allocate_command_buffer(
+                self.queue.queue_family_index(),
+                resource_idx,
+                resource.framebuffer.clone(),
+                self.pipeline.clone(),
+                &self.gpu_objects,
+                self.gpu_camera.as_ref().unwrap(),
+            );
         }
     }
 }

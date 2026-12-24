@@ -1,6 +1,6 @@
 pub mod allocator;
-pub mod api;
 mod devices;
+pub mod draw_api;
 pub mod frame_resources;
 pub mod gpu_objects;
 mod instance;
@@ -16,7 +16,6 @@ use vulkano::{
     descriptor_set::layout::DescriptorSetLayout,
     device::{Device, Queue},
     image::Image,
-    instance::Instance,
     pipeline::{GraphicsPipeline, Pipeline, graphics::viewport::Viewport},
     render_pass::RenderPass,
     swapchain::{Surface, Swapchain},
@@ -33,7 +32,6 @@ use crate::{
 };
 
 pub struct VulkanRender {
-    instance: Arc<Instance>,
     surface: Arc<Surface>,
     device: Arc<Device>,
     queue: Arc<Queue>,
@@ -64,7 +62,6 @@ impl VulkanRender {
         let viewport = Self::create_viewport(window.inner_size());
         let pipeline = Self::create_pipeline(device.clone(), render_pass.clone(), viewport.clone());
         let renderer = Self {
-            instance,
             surface,
             device,
             queue,

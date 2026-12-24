@@ -1,17 +1,19 @@
-pub mod chunk;
-pub mod column;
-pub mod mc_tables;
+pub mod chunks;
+pub mod marching_cube_tables;
 pub mod threads;
 
 use std::{collections::HashMap, sync::Arc};
 
 use glam::Vec3;
 
-use self::{chunk::Chunk, column::Column};
 use crate::{
     objects::{GO, ObjectId, block::Block},
     world::{
-        chunk::{ChunkPos, ChunkTask, ChunkTaskRes, LocalPos},
+        chunks::{
+            Chunk, Column,
+            chunk_tasks::{ChunkTask, ChunkTaskRes},
+            pos::{ChunkPos, LocalPos},
+        },
         threads::ThreadPool,
     },
 };

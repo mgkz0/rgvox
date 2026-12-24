@@ -4,7 +4,7 @@ use glam::{EulerRot, Mat4, Vec3};
 
 use crate::{
     objects::{mesh::Mesh, ubo::ObjectUBO},
-    world::chunk::ChunkPos,
+    world::chunks::pos::ChunkPos,
 };
 
 pub mod block;

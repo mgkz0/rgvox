@@ -1,25 +1,29 @@
-use crate::backend::GraphicsError;
-use crate::backend::vulkan::VulkanBackend;
+use crate::rendering::GraphicsError;
+use crate::rendering::vulkan::VulkanRender;
 use std::sync::Arc;
 use vulkano::device::physical::PhysicalDevice;
 use vulkano::device::{Device, DeviceCreateInfo, QueueCreateInfo, QueueFlags};
 use vulkano::device::{DeviceExtensions, Queue};
+use vulkano::instance::Instance;
+use vulkano::swapchain::Surface;
 
-impl VulkanBackend {
+impl VulkanRender {
     fn select_physical_device(
-        &self,
+        instance: &Arc<Instance>,
         device_extensions: &DeviceExtensions,
     ) -> Option<Arc<PhysicalDevice>> {
         Some(
-            self.instance
+            instance
                 .enumerate_physical_devices()
                 .ok()?
                 .find(|device| device.supported_extensions().contains(device_extensions))?,
         )
     }
 
-    fn select_queue_index(&self, physical_device: &Arc<PhysicalDevice>) -> Option<u32> {
-        let surface = self.surface.as_ref()?;
+    fn select_queue_index(
+        physical_device: &Arc<PhysicalDevice>,
+        surface: &Arc<Surface>,
+    ) -> Option<u32> {
         let idx = physical_device
             .queue_family_properties()
             .iter()
@@ -32,7 +36,6 @@ impl VulkanBackend {
     }
 
     fn build_logical_device_with_queue(
-        &self,
         physical_device: Arc<PhysicalDevice>,
         device_extensions: DeviceExtensions,
         queue_family_index: u32,
@@ -53,18 +56,19 @@ impl VulkanBackend {
         Ok((device, queue))
     }
 
-    pub fn create_device_with_queue(&mut self) -> Result<(Arc<Device>, Arc<Queue>), GraphicsError> {
+    pub fn init_device_with_queue(
+        surface: &Arc<Surface>,
+        instance: &Arc<Instance>,
+    ) -> Result<(Arc<Device>, Arc<Queue>), GraphicsError> {
         let device_extensions = DeviceExtensions {
             khr_swapchain: true,
             ..Default::default()
         };
-        let physical_device = self
-            .select_physical_device(&device_extensions)
+        let physical_device = Self::select_physical_device(instance, &device_extensions)
             .ok_or(GraphicsError::NoDevice)?;
-        let queue_family_index = self
-            .select_queue_index(&physical_device)
-            .ok_or(GraphicsError::NoGraphics)?;
-        let (device, queue) = self.build_logical_device_with_queue(
+        let queue_family_index =
+            Self::select_queue_index(&physical_device, surface).ok_or(GraphicsError::NoGraphics)?;
+        let (device, queue) = Self::build_logical_device_with_queue(
             physical_device,
             device_extensions,
             queue_family_index,

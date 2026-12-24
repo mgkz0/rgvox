@@ -1,12 +1,6 @@
-use thiserror::Error;
-
 pub mod vulkan;
 
-// later add another backends here like OpenGL
-
-pub enum BackendType {
-    Vulkan,
-}
+use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum GraphicsError {

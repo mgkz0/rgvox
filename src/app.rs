@@ -2,7 +2,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::backend::vulkan::VulkanBackend;
 use crate::objects::player::{
     DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, ViewMode,
 };
@@ -10,6 +9,7 @@ use crate::objects::{
     GO,
     player::{MovementDir, Player},
 };
+use crate::rendering::vulkan::VulkanRender;
 use crate::world::World;
 use glam::Vec3;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton};
@@ -29,7 +29,7 @@ pub struct App {
     pub height: u32,
     pub width: u32,
     pub window: Option<Arc<Window>>,
-    pub backend: VulkanBackend,
+    pub renderer: Option<VulkanRender>,
     pub world: World,
     pub player: Player,
     pub last_frame: Instant,
@@ -51,9 +51,12 @@ impl ApplicationHandler for App {
                 )
                 .unwrap(),
         );
-        self.backend
-            .init_from_runtime(&window, &self.world.chunk_objects(), &self.player.camera)
-            .unwrap();
+        self.renderer = Some(VulkanRender::new(
+            event_loop,
+            &window,
+            &self.world.chunk_objects(),
+            &self.player.camera,
+        ));
         self.window = Some(window);
     }
 
@@ -63,13 +66,14 @@ impl ApplicationHandler for App {
         _window_id: WindowId,
         event: WindowEvent,
     ) {
+        let renderer = self.renderer.as_mut().unwrap();
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
                 let dt = now.duration_since(self.last_frame).as_secs_f32();
                 self.last_frame = now;
-                self.backend.draw(
+                renderer.draw(
                     &self.world.chunk_objects(),
                     &self.player.camera,
                     self.window.as_ref().unwrap().inner_size(),
@@ -78,8 +82,7 @@ impl ApplicationHandler for App {
                 self.update_camera(dt.min(0.05));
             }
             WindowEvent::Resized(size) => {
-                self.backend
-                    .resize(size, &self.world.chunk_objects(), &self.player.camera);
+                renderer.resize(size, &self.world.chunk_objects(), &self.player.camera);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {
@@ -123,15 +126,14 @@ impl ApplicationHandler for App {
 }
 
 impl App {
-    pub fn new_vulkan(title: String, height: u32, width: u32, event_loop: &EventLoop<()>) -> Self {
-        let backend = VulkanBackend::new(event_loop).unwrap();
+    pub fn new(title: String, height: u32, width: u32) -> Self {
         let spawn_pos = Vec3::new(0.0, 10.0, 0.0);
         Self {
             title,
             height,
             width,
             window: None,
-            backend,
+            renderer: None,
             player: Player::new(
                 spawn_pos,
                 DEFAULT_PLAYER_ROT,

@@ -1,7 +1,7 @@
 pub mod vs {
     vulkano_shaders::shader! {
         ty: "vertex",
-        path: "shaders/vert_ubo.glsl"
+        path: "shaders/vertex.glsl"
     }
 }
 

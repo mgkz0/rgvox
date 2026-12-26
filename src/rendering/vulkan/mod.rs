@@ -1,4 +1,5 @@
 pub mod allocator;
+pub mod command_buffers;
 mod devices;
 pub mod draw_api;
 pub mod frame_resources;
@@ -28,6 +29,7 @@ use crate::{
         allocator::VulkanAllocator,
         frame_resources::FrameResource,
         gpu_objects::{GPUCamera, GPUObject},
+        textures::GPUTextureArray,
     },
 };
 
@@ -35,7 +37,7 @@ pub struct VulkanRender {
     surface: Arc<Surface>,
     device: Arc<Device>,
     queue: Arc<Queue>,
-    pub allocator: VulkanAllocator,
+    allocator: VulkanAllocator,
     frame_resources: Vec<FrameResource>,
     swapchain: Arc<Swapchain>,
     render_pass: Arc<RenderPass>,
@@ -44,6 +46,7 @@ pub struct VulkanRender {
     gpu_objects: HashMap<ObjectId, GPUObject>,
     gpu_camera: Option<GPUCamera>,
     prev_fence_idx: usize,
+    texture_array: Option<GPUTextureArray>,
 }
 
 impl VulkanRender {
@@ -74,6 +77,7 @@ impl VulkanRender {
             gpu_objects: HashMap::new(),
             gpu_camera: None,
             prev_fence_idx: 0,
+            texture_array: None,
         };
         (renderer, color_images)
     }
@@ -86,6 +90,7 @@ impl VulkanRender {
     ) -> Self {
         let (mut renderer, color_images) = Self::raw(event_loop, window);
 
+        renderer.texture_array = Some(renderer.load_texture_array("textures/".into(), 256, 256));
         let gpu_camera = renderer.build_gpu_camera(camera, color_images.len());
         renderer.gpu_camera = Some(gpu_camera);
         renderer.update_gpu_objects(objects);

@@ -96,11 +96,13 @@ impl World {
         };
         chunk.set_block(&block_pos, block);
 
-        let density = Arc::clone(&chunk.density);
+        let density_points = Arc::clone(&chunk.density_points);
+        let density_cells = Arc::clone(&chunk.density_cells);
         let revision = chunk.revision;
         self.thread_pool.push(ChunkTask::BuildMesh {
             pos: chunk_pos,
-            density,
+            density_points,
+            density_cells,
             revision,
         })
     }
@@ -111,7 +113,8 @@ impl World {
                 if chunk.is_dirty {
                     self.thread_pool.push(ChunkTask::BuildMesh {
                         pos,
-                        density: Arc::clone(&chunk.density),
+                        density_points: Arc::clone(&chunk.density_points),
+                        density_cells: Arc::clone(&chunk.density_cells),
                         revision: chunk.revision,
                     })
                 } else {

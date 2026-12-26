@@ -172,10 +172,11 @@ impl Chunk {
             );
 
             let pos = interpolate(pa, pb, den_vals[a] as f32, den_vals[b] as f32);
+            let uv = [pos[0], pos[2]];
 
             edge_vertices[edge] = Some(mesh.vertices.len() as u32);
 
-            mesh.vertices.push(V::new(pos, material_id));
+            mesh.vertices.push(V::new(pos, material_id, uv));
         }
 
         let triangles = &TRI_TABLE[cube_idx];

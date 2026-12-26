@@ -7,15 +7,19 @@ pub struct V {
     #[format(R32G32B32_SFLOAT)]
     pos: [f32; 3],
 
+    #[format(R32G32_SFLOAT)]
+    uv: [f32; 2],
+
     #[format(R32_UINT)]
     material_id: u32,
 }
 
 impl V {
-    pub fn new(pos: Vec3, material_id: u16) -> Self {
+    pub fn new(pos: Vec3, material_id: u16, uv: [f32; 2]) -> Self {
         Self {
             pos: pos.to_array(),
             material_id: material_id as u32,
+            uv,
         }
     }
 

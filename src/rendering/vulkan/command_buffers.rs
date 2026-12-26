@@ -53,6 +53,7 @@ impl VulkanRender {
                             object.descriptor_set.clone(),
                             self.gpu_camera.as_ref().unwrap().descriptor_sets[frame_resource_idx]
                                 .clone(),
+                            self.texture_array.as_ref().unwrap().descriptor_set.clone(),
                         ),
                     )
                     .unwrap();

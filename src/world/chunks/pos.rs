@@ -77,8 +77,8 @@ impl ChunkPos {
 }
 
 pub struct LocalPos {
-    max_x_z: u32,
-    max_y: u32,
+    pub max_x_z: u32,
+    pub max_y: u32,
     pub x: u32,
     pub y: u32,
     pub z: u32,

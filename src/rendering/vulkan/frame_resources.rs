@@ -66,6 +66,7 @@ impl VulkanRender {
             color_image.extent(),
             ImageUsage::DEPTH_STENCIL_ATTACHMENT,
             Format::D16_UNORM,
+            1,
         );
 
         let framebuffer = Self::create_framebuffer(
@@ -73,14 +74,7 @@ impl VulkanRender {
             color_image.clone(),
             depth_image.clone(),
         );
-        let command_buffer = self.allocator.allocate_command_buffer(
-            self.queue.queue_family_index(),
-            resource_idx,
-            framebuffer.clone(),
-            self.pipeline.clone(),
-            &self.gpu_objects,
-            self.gpu_camera.as_ref().unwrap(),
-        );
+        let command_buffer = self.build_render_command_buffer(resource_idx, framebuffer.clone());
 
         FrameResource::new(framebuffer, color_image, depth_image, command_buffer)
     }
@@ -95,15 +89,10 @@ impl VulkanRender {
     }
 
     pub fn recreate_resources_command_buffers(&mut self) {
-        for (resource_idx, resource) in self.frame_resources.iter_mut().enumerate() {
-            resource.command_buffer = self.allocator.allocate_command_buffer(
-                self.queue.queue_family_index(),
-                resource_idx,
-                resource.framebuffer.clone(),
-                self.pipeline.clone(),
-                &self.gpu_objects,
-                self.gpu_camera.as_ref().unwrap(),
-            );
+        for resource_idx in 0..self.frame_resources.len() {
+            let framebuffer = self.frame_resources[resource_idx].framebuffer.clone();
+            let buffer = self.build_render_command_buffer(resource_idx, framebuffer);
+            self.frame_resources[resource_idx].command_buffer = buffer;
         }
     }
 }

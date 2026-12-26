@@ -1,4 +1,5 @@
 pub mod allocator;
+pub mod command_buffers;
 mod devices;
 pub mod draw_api;
 pub mod frame_resources;
@@ -35,7 +36,7 @@ pub struct VulkanRender {
     surface: Arc<Surface>,
     device: Arc<Device>,
     queue: Arc<Queue>,
-    pub allocator: VulkanAllocator,
+    allocator: VulkanAllocator,
     frame_resources: Vec<FrameResource>,
     swapchain: Arc<Swapchain>,
     render_pass: Arc<RenderPass>,

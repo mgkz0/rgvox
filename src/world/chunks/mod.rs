@@ -43,10 +43,14 @@ impl Column {
 pub struct Chunk {
     pub mesh: Arc<Mesh>,
     pub is_dirty: bool,
-    pub density: Arc<[i8; DENSITY_SIZE]>,
-    blocks: Arc<HashMap<usize, u16>>,
-    blocks_meta: Arc<HashMap<usize, BlockMeta>>,
     pub revision: u64,
+
+    pub density_points: Arc<[i8; DENSITY_SIZE]>,
+    pub density_cells: Arc<[u16; CHUNK_SIZE]>,
+    pub blocks: Arc<[u16; CHUNK_SIZE]>,
+
+    pub density_cells_meta: Arc<HashMap<usize, BlockMeta>>,
+    pub blocks_meta: Arc<HashMap<usize, BlockMeta>>,
 }
 
 impl Chunk {
@@ -57,9 +61,11 @@ impl Chunk {
 
     pub fn empty() -> Self {
         Self {
-            density: Arc::new([0; DENSITY_SIZE]),
-            blocks: Arc::new(HashMap::new()),
+            blocks: Arc::new([0; CHUNK_SIZE]),
+            density_cells: Arc::new([0; CHUNK_SIZE]),
+            density_points: Arc::new([0; DENSITY_SIZE]),
             blocks_meta: Arc::new(HashMap::new()),
+            density_cells_meta: Arc::new(HashMap::new()),
             is_dirty: false,
             mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
             revision: 0,
@@ -68,23 +74,24 @@ impl Chunk {
 
     pub fn flat(y: i32, surface_y: i32) -> Self {
         let mut chunk = Self::empty();
-        let density = Arc::make_mut(&mut chunk.density);
-        for (addr, d) in density.iter_mut().enumerate() {
+        let density_cells = Arc::make_mut(&mut chunk.density_cells);
+        let density_points = Arc::make_mut(&mut chunk.density_points);
+        for (addr, d) in density_points.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
             let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
             *d = val;
         }
-        chunk.mesh = Self::build_chunk_mesh(density);
+        chunk.mesh = Self::build_chunk_mesh(density_points, density_cells);
         chunk
     }
 
     pub fn block_id(&self, pos: &LocalPos) -> u16 {
-        self.blocks[&pos.addr()] & BLOCK_ID_MASK
+        self.blocks[pos.addr()] & BLOCK_ID_MASK
     }
 
     pub fn has_meta(&self, pos: &LocalPos) -> bool {
-        self.blocks[&pos.addr()] & META_FLAG != 0
+        self.blocks[pos.addr()] & META_FLAG != 0
     }
 
     pub fn set_block(&mut self, pos: &LocalPos, block: &Block) {
@@ -93,9 +100,9 @@ impl Chunk {
             let meta = BlockMeta::from_block(block);
             let blocks_meta = Arc::make_mut(&mut self.blocks_meta);
             blocks_meta.insert(pos.addr(), meta);
-            blocks.insert(pos.addr(), block.id | META_FLAG);
+            blocks[pos.addr()] = block.id | META_FLAG;
         } else {
-            blocks.insert(pos.addr(), block.id & BLOCK_ID_MASK);
+            blocks[pos.addr()] = block.id & BLOCK_ID_MASK;
         }
         self.is_dirty = true;
     }
@@ -111,16 +118,24 @@ impl Chunk {
         vals
     }
 
-    pub fn build_chunk_mesh(density: &[i8; DENSITY_SIZE]) -> Arc<Mesh> {
+    pub fn build_chunk_mesh(
+        density_points: &[i8; DENSITY_SIZE],
+        density_cells: &[u16; CHUNK_SIZE],
+    ) -> Arc<Mesh> {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
-        for addr in 0..CHUNK_SIZE {
+        for (addr, material_id) in density_cells.iter().enumerate() {
             let pos = LocalPos::from_addr(addr, false);
-            Self::polygonize_cell(pos, &mut mesh, density);
+            Self::polygonize_cell(pos, &mut mesh, density_points, *material_id);
         }
         Arc::new(mesh)
     }
 
-    fn polygonize_cell(b_pos: LocalPos, mesh: &mut Mesh, density: &[i8; DENSITY_SIZE]) {
+    fn polygonize_cell(
+        b_pos: LocalPos,
+        mesh: &mut Mesh,
+        density: &[i8; DENSITY_SIZE],
+        material_id: u16,
+    ) {
         let den_vals = Self::get_density_corners(density, &b_pos);
         let mut cube_idx: usize = 0;
 
@@ -160,7 +175,7 @@ impl Chunk {
 
             edge_vertices[edge] = Some(mesh.vertices.len() as u32);
 
-            mesh.vertices.push(V::new(pos, Vec3::ONE));
+            mesh.vertices.push(V::new(pos, material_id));
         }
 
         let triangles = &TRI_TABLE[cube_idx];

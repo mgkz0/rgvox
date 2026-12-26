@@ -5,8 +5,8 @@ use vulkano::{
     descriptor_set::{DescriptorSet, WriteDescriptorSet},
     format::Format,
     image::{
-        Image, ImageUsage,
-        sampler::{Sampler, SamplerCreateInfo},
+        Image, ImageAspects, ImageSubresourceRange, ImageUsage,
+        sampler::{Sampler, SamplerAddressMode, SamplerCreateInfo},
         view::{ImageView, ImageViewCreateInfo, ImageViewType},
     },
     memory::allocator::MemoryTypeFilter,
@@ -72,12 +72,28 @@ impl VulkanRender {
             image.clone(),
             ImageViewCreateInfo {
                 view_type: ImageViewType::Dim2dArray,
+                format: Format::R8G8B8A8_UNORM,
+                subresource_range: ImageSubresourceRange {
+                    aspects: ImageAspects::COLOR,
+                    mip_levels: 0..1,
+                    array_layers: 0..textures.len() as u32,
+                },
                 ..Default::default()
             },
         )
         .unwrap();
-        let sampler = Sampler::new(self.device.clone(), SamplerCreateInfo::default()).unwrap();
-
+        let sampler = Sampler::new(
+            self.device.clone(),
+            SamplerCreateInfo {
+                address_mode: [
+                    SamplerAddressMode::Repeat,
+                    SamplerAddressMode::Repeat,
+                    SamplerAddressMode::Repeat,
+                ],
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let descriptor_set = self.allocator.allocate_descriptor_set(
             self.descriptor_set_layout(2),
             WriteDescriptorSet::image_view_sampler(0, view.clone(), sampler.clone()),

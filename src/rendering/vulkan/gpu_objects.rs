@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use vulkano::{
     buffer::{BufferUsage, Subbuffer},
-    descriptor_set::DescriptorSet,
+    descriptor_set::{DescriptorSet, WriteDescriptorSet},
     memory::allocator::MemoryTypeFilter,
 };
 
@@ -66,7 +66,7 @@ impl VulkanRender {
             );
             let descriptor_set = self.allocator.allocate_descriptor_set(
                 self.descriptor_set_layout(1).clone(),
-                uniform_buffer.clone(),
+                WriteDescriptorSet::buffer(0, uniform_buffer.clone()),
             );
             uniform_buffers.push(Arc::new(uniform_buffer));
             descriptor_sets.push(descriptor_set);
@@ -101,9 +101,10 @@ impl VulkanRender {
             BufferUsage::UNIFORM_BUFFER,
             MemoryTypeFilter::PREFER_DEVICE | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
         );
-        let descriptor_set = self
-            .allocator
-            .allocate_descriptor_set(self.descriptor_set_layout(0), uniform_buffer.clone());
+        let descriptor_set = self.allocator.allocate_descriptor_set(
+            self.descriptor_set_layout(0),
+            WriteDescriptorSet::buffer(0, uniform_buffer.clone()),
+        );
         let mesh = self.build_gpu_mesh(object.mesh.clone());
         GPUObject::new(mesh, uniform_buffer, descriptor_set, object.revision)
     }

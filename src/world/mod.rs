@@ -7,8 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 use glam::Vec3;
 
 use crate::{
-    objects::{GO, ObjectId, block::Block},
-    world::{
+    objects::{GO, ObjectId, block::Block, collision::Collider, player::Player}, world::{
         chunks::{
             Chunk, Column,
             chunk_tasks::{ChunkTask, ChunkTaskRes},
@@ -33,6 +32,9 @@ pub const BLOCK_ID_MASK: u16 = !META_FLAG;
 pub const DENSITY_X_Z: u32 = 17;
 pub const DENSITY_Y: u32 = 257;
 pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize;
+
+// Other
+pub const COLLIDER_CHECK_RAD: i32 = 2;
 
 // TODO
 // 1. add multi-threads chunk loading
@@ -213,11 +215,13 @@ impl World {
         }
     }
 
-    pub fn update(&mut self, player_pos: &Vec3) {
+    pub fn update(&mut self, player: &mut Player) {
         self.handle_threads_chunk_task_results();
 
-        let chunk_pos = ChunkPos::from_world_pos(player_pos);
-        let local_pos = LocalPos::from_world_pos(player_pos, false);
+        self.check_player_collision(player);
+
+        let chunk_pos = ChunkPos::from_world_pos(&player.pos);
+        let local_pos = LocalPos::from_world_pos(&player.pos, false);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
 
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
@@ -257,5 +261,26 @@ impl World {
             }
         }
         objects
+    }
+
+    pub fn check_player_collision(&self, player: &mut Player) {
+        let collider = player.collider;
+        if matches!(collider, Collider::Capsule { .. }) {
+            return;
+        };
+
+        let pos = player.pos.as_ivec3();
+        for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD) {
+            for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD) {
+                for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD) {
+                    let Some(chunk) = self.get_chunk(&ChunkPos::new(x, y, z)) else {
+                        continue;
+                    };
+                    let cell_pos = LocalPos::from_world_pos(&pos.as_vec3(), false);
+                    let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+                    
+                }
+            }
+        }
     }
 }

@@ -13,9 +13,9 @@ pub enum Collider {
         radius: f32,
     },
     Capsule {
-        center: Vec3,
+        center_a: Vec3,
+        center_b: Vec3,
         radius: f32,
-        height: f32,
     },
     Mesh, // TODO implement Mesh colliders & Implement transform for it.
 }
@@ -48,19 +48,19 @@ impl Collider {
     }
 
     fn transform_capsule(
-        center: Vec3,
         radius: &f32,
-        height: &f32,
+        center_a: Vec3,
+        center_b: Vec3,
         scale: Vec3,
         model_mat: Mat4,
     ) -> Self {
-        let center = model_mat.transform_point3(center);
         let radius = radius * scale.abs().max_element();
-        let height = height * scale.y;
+        let center_a = model_mat.transform_point3(center_a);
+        let center_b = model_mat.transform_point3(center_b);
         Self::Capsule {
-            center,
             radius,
-            height,
+            center_a,
+            center_b,
         }
     }
 
@@ -71,10 +71,10 @@ impl Collider {
                 Self::transform_sphere(*center, radius, obj.scale, obj.model_mat())
             }
             Self::Capsule {
-                center,
+                center_a,
+                center_b,
                 radius,
-                height,
-            } => Self::transform_capsule(*center, radius, height, obj.scale, obj.model_mat()),
+            } => Self::transform_capsule(radius, *center_a, *center_b, obj.scale, obj.model_mat()),
             _ => self.clone(), // TODO implement Mesh colliders & Implement transform for it.
         }
     }

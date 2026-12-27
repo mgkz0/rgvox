@@ -30,7 +30,7 @@ pub struct Player {
     speed: f32,
     run_modif: f32,
     height: f32,
-    collider: Option<Collider>,
+    pub collider: Collider,
     viewmode: ViewMode,
 }
 
@@ -41,7 +41,7 @@ impl Player {
         height: f32,
         speed: f32,
         run_modif: f32,
-        collider: Option<Collider>,
+        collider: Collider,
         viewmode: ViewMode,
     ) -> Self {
         let camera = Camera::new(pos, rot);

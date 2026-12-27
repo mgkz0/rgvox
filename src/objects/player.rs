@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use glam::Vec3;
 
-use crate::objects::{camera::Camera, collision::Collider};
+use crate::objects::{GO, ObjectId, camera::Camera, collision::Collider, mesh::Mesh};
 
 pub enum MovementDir {
     Forward,
@@ -116,5 +118,16 @@ impl Player {
     pub fn rotate(&mut self, dx: f32, dy: f32) {
         self.camera.rotate(dx, dy);
         self.rot.y += dx * self.camera.sens;
+    }
+
+    pub fn to_game_object(&self) -> GO {
+        GO::new(
+            Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
+            self.pos,
+            self.rot,
+            Vec3::ONE,
+            None,
+            ObjectId::Player(1),
+        ) // TODO - later add Mesh to player, and make individual ids for different players.
     }
 }

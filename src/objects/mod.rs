@@ -18,6 +18,7 @@ pub mod ubo;
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 pub enum ObjectId {
     Chunk(ChunkPos),
+    Player(u32),
 }
 
 // Game Object

@@ -79,3 +79,92 @@ impl Collider {
         }
     }
 }
+
+struct Collision {
+    normal: Vec3,
+    contact_point: Vec3,
+}
+
+pub fn inside_polygon(point: Vec3, vertices: &[Vec3], normal: Vec3) -> bool {
+    for i in 0..vertices.len() {
+        let current = vertices[i];
+        let next = vertices[(i + 1) % vertices.len()];
+
+        let c = (next - current).cross(point - current).dot(normal);
+        if c < 0.0 {
+            return false;
+        };
+    }
+    true
+}
+
+fn closest_point_on_edge(p: Vec3, c: Vec3, d: Vec3) -> Vec3 {
+    let v = d - c;
+    let t = ((p - c).dot(v) / v.dot(v)).clamp(0.0, 1.0);
+    c + v * t
+}
+
+pub fn closest_polygon_edges_point(point: Vec3, vertices: &[Vec3]) -> (Vec3, f32) {
+    let mut closest = vertices[0];
+    let mut min_distance = f32::MAX;
+    for i in 0..vertices.len() {
+        let current = vertices[i];
+        let next = vertices[(i + 1) % vertices.len()];
+
+        let edge_point = closest_point_on_edge(point, current, next);
+        let distance = (point - edge_point).length_squared();
+
+        if distance < min_distance {
+            min_distance = distance;
+            closest = edge_point;
+        };
+    }
+    (closest, min_distance)
+}
+
+pub fn closest_polygon_point(point: Vec3, vertices: &[Vec3], normal: Vec3) -> (Vec3, f32) {
+    let proj = point - normal * (point - vertices[0]).dot(normal);
+    if inside_polygon(proj, vertices, normal) {
+        let distance = (point - proj).length_squared();
+        (proj, distance)
+    } else {
+        closest_polygon_edges_point(point, vertices)
+    }
+}
+
+pub fn capsule_triangle_instesects(
+    a: Vec3,
+    b: Vec3,
+    radius: f32,
+    triangle: [Vec3; 3],
+) -> Option<Collision> {
+    let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
+    let normal = (t1 - t0).cross(t2 - t0).normalize();
+
+    let da = (a - t0).dot(normal);
+    let db = (b - t0).dot(normal);
+
+    let t = da / (da - db);
+    let p = a + (b - a) * t;
+
+    if t >= 0.0 && t <= 1.0 {
+        if inside_polygon(p, &triangle, normal) {
+            if da >= 0.0 {
+                normal = -normal;
+            }
+            Some(Collision {
+                normal,
+                contact_point: p,
+            })
+        } else {
+            return None;
+        };
+    } else {
+        let mut candidates: Vec<(Vec3, Vec3, f32)> = Vec::new();
+
+        let (closest_a, dist_a) = closest_polygon_point(a, &triangle, normal);
+        let (closest_b, dist_b) = closest_polygon_point(b, &triangle, normal);
+        candidates.push((a, closest_a, dist_a));
+        candidates.push((b, closest_b, dist_b));
+    };
+}

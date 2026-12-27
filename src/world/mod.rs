@@ -7,7 +7,8 @@ use std::{collections::HashMap, sync::Arc};
 use glam::Vec3;
 
 use crate::{
-    objects::{GO, ObjectId, block::Block, collision::Collider, player::Player}, world::{
+    objects::{GO, ObjectId, block::Block, collision::Collider, player::Player},
+    world::{
         chunks::{
             Chunk, Column,
             chunk_tasks::{ChunkTask, ChunkTaskRes},
@@ -264,11 +265,14 @@ impl World {
     }
 
     pub fn check_player_collision(&self, player: &mut Player) {
-        let collider = player.collider;
-        if matches!(collider, Collider::Capsule { .. }) {
+        let Collider::Capsule {
+            center_a,
+            center_b,
+            radius,
+        } = &player.collider.model(player.to_game_object())
+        else {
             return;
         };
-
         let pos = player.pos.as_ivec3();
         for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD) {
             for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD) {
@@ -278,7 +282,6 @@ impl World {
                     };
                     let cell_pos = LocalPos::from_world_pos(&pos.as_vec3(), false);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
-                    
                 }
             }
         }

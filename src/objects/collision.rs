@@ -80,10 +80,24 @@ impl Collider {
     }
 }
 
-struct Collision {
+
+pub struct Collision {
     normal: Vec3,
-    contact_point: Vec3,
+    penetration: f32,
 }
+
+impl Collision {
+    pub fn new(normal: Vec3, penetration: f32) -> Self {
+        Self {
+            normal,
+            penetration,
+        }
+    }
+}
+
+
+const EPS: f32 = 1e-6;
+
 
 pub fn inside_polygon(point: Vec3, vertices: &[Vec3], normal: Vec3) -> bool {
     for i in 0..vertices.len() {
@@ -98,11 +112,17 @@ pub fn inside_polygon(point: Vec3, vertices: &[Vec3], normal: Vec3) -> bool {
     true
 }
 
+
 fn closest_point_on_edge(p: Vec3, c: Vec3, d: Vec3) -> Vec3 {
-    let v = d - c;
-    let t = ((p - c).dot(v) / v.dot(v)).clamp(0.0, 1.0);
-    c + v * t
+    let len = d - c;
+    let len_sq = len.dot(len);
+    if len_sq <= EPS {
+        return c;
+    }
+    let t = ((p - c).dot(len) / len_sq).clamp(0.0, 1.0);
+    c + len * t
 }
+
 
 pub fn closest_polygon_edges_point(point: Vec3, vertices: &[Vec3]) -> (Vec3, f32) {
     let mut closest = vertices[0];
@@ -122,6 +142,7 @@ pub fn closest_polygon_edges_point(point: Vec3, vertices: &[Vec3]) -> (Vec3, f32
     (closest, min_distance)
 }
 
+
 pub fn closest_polygon_point(point: Vec3, vertices: &[Vec3], normal: Vec3) -> (Vec3, f32) {
     let proj = point - normal * (point - vertices[0]).dot(normal);
     if inside_polygon(proj, vertices, normal) {
@@ -132,6 +153,49 @@ pub fn closest_polygon_point(point: Vec3, vertices: &[Vec3], normal: Vec3) -> (V
     }
 }
 
+
+pub fn closest_points_between_two_lines(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3, f32) {
+    let ab = b - a;
+    let cd = d - c;
+    let ac = a - c;
+
+    let ab_sq = ab.dot(ab);
+    let cd_sq = cd.dot(cd);
+
+    let ab_cd_dot = ab.dot(cd);
+    let ab_ac_dot = ab.dot(ac);
+    let cd_ac_dot = cd.dot(ac);
+
+    let (ab_val, cd_val) = if ab_sq <= EPS && cd_sq <= EPS {
+        (0.0, 0.0)
+    } else if ab_sq <= EPS {
+        (0.0, (cd_ac_dot / cd_sq).clamp(0.0, 1.0))
+    } else if cd_sq <= EPS {
+        ((-ab_ac_dot / ab_sq).clamp(0.0, 1.0), 0.0)
+    } else {
+        let denom = ab_sq * cd_sq - ab_cd_dot * ab_cd_dot;
+
+        let s = if denom.abs() > EPS * ab_sq * cd_sq {
+            ((ab_cd_dot * cd_ac_dot - cd_sq * ab_ac_dot) / denom).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        let t = (ab_cd_dot * s + cd_ac_dot) / cd_sq;
+
+        if t < 0.0 {
+            ((-ab_ac_dot / ab_sq).clamp(0.0, 1.0), 0.0)
+        } else if t > 1.0 {
+            (((ab_cd_dot - ab_ac_dot) / ab_sq).clamp(0.0, 1.0), 1.0)
+        } else {
+            (s, t)
+        }
+    };
+    let (p_1, p_2) = (a + ab * ab_val, c + cd * cd_val);
+    (p_1, p_2, (p_1 - p_2).length_squared())
+}
+
+
 pub fn capsule_triangle_instesects(
     a: Vec3,
     b: Vec3,
@@ -139,32 +203,51 @@ pub fn capsule_triangle_instesects(
     triangle: [Vec3; 3],
 ) -> Option<Collision> {
     let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
-    let normal = (t1 - t0).cross(t2 - t0).normalize();
+    let mut normal = (t1 - t0).cross(t2 - t0).normalize();
 
     let da = (a - t0).dot(normal);
     let db = (b - t0).dot(normal);
 
-    let t = da / (da - db);
-    let p = a + (b - a) * t;
-
-    if t >= 0.0 && t <= 1.0 {
-        if inside_polygon(p, &triangle, normal) {
-            if da >= 0.0 {
-                normal = -normal;
+    if (da - db).abs() > EPS {
+        let t = da / (da - db);
+        let p = a + (b - a) * t;
+        if t >= 0.0 && t <= 1.0 {
+            if inside_polygon(p, &triangle, normal) {
+                if da >= 0.0 {
+                    normal = -normal;
+                }
+                return Some(Collision::new(normal, radius));
             }
-            Some(Collision {
-                normal,
-                contact_point: p,
-            })
-        } else {
-            return None;
-        };
-    } else {
-        let mut candidates: Vec<(Vec3, Vec3, f32)> = Vec::new();
+        }
+    }
+    let mut candidates: Vec<(Vec3, Vec3, f32)> = Vec::new();
 
-        let (closest_a, dist_a) = closest_polygon_point(a, &triangle, normal);
-        let (closest_b, dist_b) = closest_polygon_point(b, &triangle, normal);
-        candidates.push((a, closest_a, dist_a));
-        candidates.push((b, closest_b, dist_b));
+    let (closest_a, dist_a) = closest_polygon_point(a, &triangle, normal);
+    let (closest_b, dist_b) = closest_polygon_point(b, &triangle, normal);
+    candidates.push((a, closest_a, dist_a));
+    candidates.push((b, closest_b, dist_b));
+
+    candidates.push(closest_points_between_two_lines(a, b, t0, t1));
+    candidates.push(closest_points_between_two_lines(a, b, t1, t2));
+    candidates.push(closest_points_between_two_lines(a, b, t2, t0));
+
+    let (mut min_dist, mut capsule, mut triangle) = (f32::MAX, Vec3::MAX, Vec3::MAX);
+    for (point, closest, dist_sq) in candidates {
+        if dist_sq < min_dist {
+            min_dist = dist_sq;
+            capsule = point;
+            triangle = closest;
+        };
+    }
+
+    if min_dist >= radius * radius {
+        return None;
+    } else {
+        let distance = min_dist.sqrt();
+        if distance > EPS {
+            normal = (capsule - triangle).normalize();
+        }
+        Some(Collision::new(normal, radius - distance))
     };
+    return None;
 }

@@ -2,7 +2,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::objects::collision::Collider;
 use crate::objects::player::{
     DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, ViewMode,
 };
@@ -10,6 +9,7 @@ use crate::objects::{
     GO,
     player::{MovementDir, Player},
 };
+use crate::physics::collision::Collider;
 use crate::rendering::vulkan::VulkanRender;
 use crate::world::World;
 use glam::Vec3;

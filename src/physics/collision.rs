@@ -1,6 +1,6 @@
 use glam::{Mat4, Vec3};
 
-use crate::objects::GO;
+use crate::objects::{GO, player::Player};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Collider {
@@ -75,11 +75,10 @@ impl Collider {
                 center_b,
                 radius,
             } => Self::transform_capsule(radius, *center_a, *center_b, obj.scale, obj.model_mat()),
-            _ => self.clone(), // TODO implement Mesh colliders & Implement transform for it.
+            _ => self.clone(),
         }
     }
 }
-
 
 pub struct Collision {
     normal: Vec3,
@@ -95,9 +94,7 @@ impl Collision {
     }
 }
 
-
 const EPS: f32 = 1e-6;
-
 
 pub fn inside_polygon(point: Vec3, vertices: &[Vec3], normal: Vec3) -> bool {
     for i in 0..vertices.len() {
@@ -112,8 +109,7 @@ pub fn inside_polygon(point: Vec3, vertices: &[Vec3], normal: Vec3) -> bool {
     true
 }
 
-
-fn closest_point_on_edge(p: Vec3, c: Vec3, d: Vec3) -> Vec3 {
+fn closest_point_on_edge(p: &Vec3, c: Vec3, d: Vec3) -> Vec3 {
     let len = d - c;
     let len_sq = len.dot(len);
     if len_sq <= EPS {
@@ -123,8 +119,7 @@ fn closest_point_on_edge(p: Vec3, c: Vec3, d: Vec3) -> Vec3 {
     c + len * t
 }
 
-
-pub fn closest_polygon_edges_point(point: Vec3, vertices: &[Vec3]) -> (Vec3, f32) {
+pub fn closest_polygon_edges_point(point: &Vec3, vertices: &[Vec3]) -> (Vec3, f32) {
     let mut closest = vertices[0];
     let mut min_distance = f32::MAX;
     for i in 0..vertices.len() {
@@ -142,8 +137,7 @@ pub fn closest_polygon_edges_point(point: Vec3, vertices: &[Vec3]) -> (Vec3, f32
     (closest, min_distance)
 }
 
-
-pub fn closest_polygon_point(point: Vec3, vertices: &[Vec3], normal: Vec3) -> (Vec3, f32) {
+pub fn closest_polygon_point(point: &Vec3, vertices: &[Vec3], normal: Vec3) -> (Vec3, f32) {
     let proj = point - normal * (point - vertices[0]).dot(normal);
     if inside_polygon(proj, vertices, normal) {
         let distance = (point - proj).length_squared();
@@ -153,8 +147,12 @@ pub fn closest_polygon_point(point: Vec3, vertices: &[Vec3], normal: Vec3) -> (V
     }
 }
 
-
-pub fn closest_points_between_two_lines(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3, f32) {
+pub fn closest_points_between_two_lines(
+    a: &Vec3,
+    b: &Vec3,
+    c: &Vec3,
+    d: &Vec3,
+) -> (Vec3, Vec3, f32) {
     let ab = b - a;
     let cd = d - c;
     let ac = a - c;
@@ -195,11 +193,10 @@ pub fn closest_points_between_two_lines(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (
     (p_1, p_2, (p_1 - p_2).length_squared())
 }
 
-
 pub fn capsule_triangle_instesects(
-    a: Vec3,
-    b: Vec3,
-    radius: f32,
+    a: &Vec3,
+    b: &Vec3,
+    radius: &f32,
     triangle: [Vec3; 3],
 ) -> Option<Collision> {
     let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
@@ -216,7 +213,7 @@ pub fn capsule_triangle_instesects(
                 if da >= 0.0 {
                     normal = -normal;
                 }
-                return Some(Collision::new(normal, radius));
+                return Some(Collision::new(normal, *radius));
             }
         }
     }
@@ -224,12 +221,12 @@ pub fn capsule_triangle_instesects(
 
     let (closest_a, dist_a) = closest_polygon_point(a, &triangle, normal);
     let (closest_b, dist_b) = closest_polygon_point(b, &triangle, normal);
-    candidates.push((a, closest_a, dist_a));
-    candidates.push((b, closest_b, dist_b));
+    candidates.push((*a, closest_a, dist_a));
+    candidates.push((*b, closest_b, dist_b));
 
-    candidates.push(closest_points_between_two_lines(a, b, t0, t1));
-    candidates.push(closest_points_between_two_lines(a, b, t1, t2));
-    candidates.push(closest_points_between_two_lines(a, b, t2, t0));
+    candidates.push(closest_points_between_two_lines(a, b, &t0, &t1));
+    candidates.push(closest_points_between_two_lines(a, b, &t1, &t2));
+    candidates.push(closest_points_between_two_lines(a, b, &t2, &t0));
 
     let (mut min_dist, mut capsule, mut triangle) = (f32::MAX, Vec3::MAX, Vec3::MAX);
     for (point, closest, dist_sq) in candidates {
@@ -251,3 +248,5 @@ pub fn capsule_triangle_instesects(
     };
     return None;
 }
+
+pub fn resolve_collision(player: &mut Player, collisions: &[Collision]) {}

@@ -1,6 +1,7 @@
 use glam::Vec3;
 
-use crate::objects::{GO, collision::Collider};
+use crate::objects::GO;
+use crate::physics::collision::Collider;
 
 // TODO ADD Block durability field to Block & BlockMeta
 pub struct Block {

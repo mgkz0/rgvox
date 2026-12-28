@@ -7,7 +7,8 @@ use std::{collections::HashMap, sync::Arc};
 use glam::Vec3;
 
 use crate::{
-    objects::{GO, ObjectId, block::Block, collision::Collider, player::Player},
+    objects::{GO, ObjectId, block::Block, player::Player},
+    physics::collision::{Collider, Collision, capsule_triangle_instesects},
     world::{
         chunks::{
             Chunk, Column,
@@ -37,9 +38,6 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 // Other
 pub const COLLIDER_CHECK_RAD: i32 = 2;
 
-// TODO
-// 1. add multi-threads chunk loading
-// 2. cleanup world api & add base world gen
 pub struct World {
     pub spawn_pos: Vec3,
     columns: HashMap<u64, Column>,
@@ -274,6 +272,8 @@ impl World {
             return;
         };
         let pos = player.pos.as_ivec3();
+        let mut collisions = Vec::new();
+
         for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD) {
             for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD) {
                 for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD) {
@@ -282,6 +282,13 @@ impl World {
                     };
                     let cell_pos = LocalPos::from_world_pos(&pos.as_vec3(), false);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+                    for triangle in triangles {
+                        if let Some(coll) =
+                            capsule_triangle_instesects(center_a, center_b, radius, triangle)
+                        {
+                            collisions.push(coll);
+                        };
+                    }
                 }
             }
         }

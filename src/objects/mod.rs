@@ -9,7 +9,6 @@ use crate::{
 
 pub mod block;
 pub mod camera;
-pub mod collision;
 pub mod material;
 pub mod mesh;
 pub mod player;

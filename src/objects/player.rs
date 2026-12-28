@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use glam::Vec3;
 
-use crate::objects::{GO, ObjectId, camera::Camera, collision::Collider, mesh::Mesh};
+use crate::objects::{GO, ObjectId, camera::Camera, mesh::Mesh};
+use crate::physics::collision::Collider;
 
 pub enum MovementDir {
     Forward,

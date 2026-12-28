@@ -9,7 +9,6 @@ use crate::{
 
 pub mod block;
 pub mod camera;
-pub mod collision;
 pub mod material;
 pub mod mesh;
 pub mod player;
@@ -18,6 +17,7 @@ pub mod ubo;
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 pub enum ObjectId {
     Chunk(ChunkPos),
+    Player(u32),
 }
 
 // Game Object

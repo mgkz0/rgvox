@@ -9,6 +9,7 @@ use crate::objects::{
     GO,
     player::{MovementDir, Player},
 };
+use crate::physics::collision::Collider;
 use crate::rendering::vulkan::VulkanRender;
 use crate::world::World;
 use glam::Vec3;
@@ -78,7 +79,7 @@ impl ApplicationHandler for App {
                     &self.player.camera,
                     self.window.as_ref().unwrap().inner_size(),
                 );
-                self.world.update(&self.player.pos);
+                self.world.update(&mut self.player);
                 self.update_camera(dt.min(0.05));
             }
             WindowEvent::Resized(size) => {
@@ -137,10 +138,14 @@ impl App {
             player: Player::new(
                 spawn_pos,
                 DEFAULT_PLAYER_ROT,
-                2.0,
+                1.8,
                 DEFAULT_PLAYER_SPEED * 10.0,
                 DEFAULT_PLAYER_RUN_MODIF,
-                None,
+                Collider::Capsule {
+                    center_a: Vec3::Y * 0.35,
+                    center_b: Vec3::Y * (1.8 - 0.35),
+                    radius: 0.35,
+                },
                 ViewMode::FirstPerson,
             ),
             world: World::new(5, 2, spawn_pos),

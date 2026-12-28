@@ -157,6 +157,7 @@ impl VulkanRender {
                             self.update_gpu_object_mesh(id, cpu_object);
                         }
                     }
+                    _ => continue,
                 };
             } else {
                 c_buffers_recreate = true;

@@ -80,6 +80,8 @@ impl Chunk {
             let loc_pos = LocalPos::from_addr(addr, true);
             let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
             let val = Self::generate_density(world_y, surface_y);
+
+            //let val = Self::generate_density(world_y, rand::rng().random_range(10..=11));
             *d = val;
         }
         chunk.mesh = Self::build_chunk_mesh(density_points, density_cells);
@@ -107,7 +109,7 @@ impl Chunk {
         self.is_dirty = true;
     }
 
-    fn get_density_corners(density: &[i8; DENSITY_SIZE], pos: &LocalPos) -> [i8; 8] {
+    pub fn get_density_corners(density: &[i8; DENSITY_SIZE], pos: &LocalPos) -> [i8; 8] {
         let mut vals: [i8; 8] = [0; 8];
         for i in 0..8 {
             let corner = CORNERS[i];
@@ -124,19 +126,30 @@ impl Chunk {
     ) -> Arc<Mesh> {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
         for (addr, material_id) in density_cells.iter().enumerate() {
-            let pos = LocalPos::from_addr(addr, false);
-            Self::polygonize_cell(pos, &mut mesh, density_points, *material_id);
+            let cell_pos = LocalPos::from_addr(addr, false);
+            let triangles = Self::get_density_triangles(&cell_pos, density_points);
+
+            for t in triangles {
+                let base = mesh.vertices.len() as u32;
+                for pos in t {
+                    let uv = [pos.x, pos.z];
+                    mesh.vertices.push(V::new(pos, *material_id, uv));
+                }
+
+                mesh.indices
+                    .as_mut()
+                    .unwrap()
+                    .extend([base, base + 1, base + 2]);
+            }
         }
         Arc::new(mesh)
     }
 
-    fn polygonize_cell(
-        b_pos: LocalPos,
-        mesh: &mut Mesh,
-        density: &[i8; DENSITY_SIZE],
-        material_id: u16,
-    ) {
-        let den_vals = Self::get_density_corners(density, &b_pos);
+    pub fn get_density_triangles(
+        cell_pos: &LocalPos,
+        density_points: &[i8; DENSITY_SIZE],
+    ) -> Vec<[Vec3; 3]> {
+        let den_vals = Self::get_density_corners(density_points, &cell_pos);
         let mut cube_idx: usize = 0;
 
         for i in 0..8 {
@@ -146,10 +159,11 @@ impl Chunk {
         }
         let edge_mask = EDGE_TABLE[cube_idx];
         if edge_mask == 0 {
-            return;
+            return Vec::new();
         };
 
-        let mut edge_vertices: [Option<u32>; 12] = [None; 12];
+        let mut edge_vertices_poses: [Option<Vec3>; 12] = [None; 12];
+
         for edge in 0..12 {
             if edge_mask & (1 << edge) == 0 {
                 continue;
@@ -161,39 +175,39 @@ impl Chunk {
             let cb = CORNERS[b];
 
             let pa = Vec3::new(
-                (b_pos.x + ca[0]) as f32,
-                (b_pos.y + ca[1]) as f32,
-                (b_pos.z + ca[2]) as f32,
+                (cell_pos.x + ca[0]) as f32,
+                (cell_pos.y + ca[1]) as f32,
+                (cell_pos.z + ca[2]) as f32,
             );
             let pb = Vec3::new(
-                (b_pos.x + cb[0]) as f32,
-                (b_pos.y + cb[1]) as f32,
-                (b_pos.z + cb[2]) as f32,
+                (cell_pos.x + cb[0]) as f32,
+                (cell_pos.y + cb[1]) as f32,
+                (cell_pos.z + cb[2]) as f32,
             );
 
             let pos = interpolate(pa, pb, den_vals[a] as f32, den_vals[b] as f32);
-            let uv = [pos[0], pos[2]];
-
-            edge_vertices[edge] = Some(mesh.vertices.len() as u32);
-
-            mesh.vertices.push(V::new(pos, material_id, uv));
+            edge_vertices_poses[edge] = Some(pos);
         }
-
+        let mut result = Vec::new();
         let triangles = &TRI_TABLE[cube_idx];
+
         for i in (0..16).step_by(3) {
             let e0 = triangles[i];
-            let e1 = triangles[i + 1];
-            let e2 = triangles[i + 2];
             if e0 < 0 {
                 break;
-            };
-
-            if let Some(indices) = mesh.indices.as_mut() {
-                indices.push(edge_vertices[e0 as usize].unwrap());
-                indices.push(edge_vertices[e1 as usize].unwrap());
-                indices.push(edge_vertices[e2 as usize].unwrap());
             }
+
+            let e1 = triangles[i + 1];
+            let e2 = triangles[i + 2];
+
+            result.push([
+                edge_vertices_poses[e0 as usize].unwrap(),
+                edge_vertices_poses[e1 as usize].unwrap(),
+                edge_vertices_poses[e2 as usize].unwrap(),
+            ]);
         }
+
+        result
     }
 }
 

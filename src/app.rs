@@ -79,7 +79,7 @@ impl ApplicationHandler for App {
                     &self.player.camera,
                     self.window.as_ref().unwrap().inner_size(),
                 );
-                self.world.update(&mut self.player);
+                self.world.update(&mut self.player, dt);
                 self.update_camera(dt.min(0.05));
             }
             WindowEvent::Resized(size) => {
@@ -128,7 +128,7 @@ impl ApplicationHandler for App {
 
 impl App {
     pub fn new(title: String, height: u32, width: u32) -> Self {
-        let spawn_pos = Vec3::new(0.0, 10.0, 0.0);
+        let spawn_pos = Vec3::new(0.0, 15.0, 0.0);
         Self {
             title,
             height,
@@ -191,27 +191,27 @@ impl App {
 
     pub fn update_camera(&mut self, dt: f32) {
         if self.pressed_keys.contains(&KeyCode::KeyW) {
-            self.player.mv(MovementDir::Forward, dt);
+            self.player.mv(MovementDir::Forward);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyA) {
-            self.player.mv(MovementDir::Left, dt);
+            self.player.mv(MovementDir::Left);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyD) {
-            self.player.mv(MovementDir::Right, dt);
+            self.player.mv(MovementDir::Right);
         }
 
         if self.pressed_keys.contains(&KeyCode::KeyS) {
-            self.player.mv(MovementDir::Backward, dt);
+            self.player.mv(MovementDir::Backward);
         }
 
         if self.pressed_keys.contains(&KeyCode::Space) {
-            self.player.mv(MovementDir::Up, dt);
+            self.player.mv(MovementDir::Up);
         }
 
         if self.pressed_keys.contains(&KeyCode::ControlLeft) {
-            self.player.mv(MovementDir::Down, dt);
+            self.player.mv(MovementDir::Down);
         }
     }
 

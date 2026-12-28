@@ -80,7 +80,7 @@ impl Player {
         self.forward().cross(self.right()).normalize()
     }
 
-    fn mv_camera(&mut self) {
+    pub fn mv_camera(&mut self) {
         match self.viewmode {
             ViewMode::FirstPerson => {
                 let mut pos = self.pos;
@@ -98,21 +98,19 @@ impl Player {
         }
     }
 
-    pub fn mv(&mut self, dir: MovementDir, dt: f32) {
-        let mut direction = Vec3::ZERO;
-        match dir {
-            MovementDir::Forward => direction += self.forward(),
-            MovementDir::Backward => direction -= self.forward(),
-            MovementDir::Right => direction += self.right(),
-            MovementDir::Left => direction -= self.right(),
-            _ => return,
-        }
-        self.velocity.x = direction.x * self.speed;
-        self.velocity.z = direction.z * self.speed;
-        self.pos += self.velocity * dt;
-        self.mv_camera();
-    }
+   pub fn mv(&mut self, dir: MovementDir) {
+    let direction = match dir {
+        MovementDir::Forward => self.forward(),
+        MovementDir::Backward => -self.forward(),
+        MovementDir::Right => self.right(),
+        MovementDir::Left => -self.right(),
+        _ => return,
+    };
 
+    self.velocity.x = direction.x * self.speed;
+    self.velocity.z = direction.z * self.speed;
+    self.mv_camera();
+}
     pub fn switch_running(&mut self) {
         if self.is_running {
             self.speed /= self.run_modif;

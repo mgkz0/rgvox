@@ -10,7 +10,7 @@ use crate::{
     objects::{GO, ObjectId, block::Block, player::Player},
     physics::{
         GRAVITY,
-        collision::{Collider, Collision, capsule_triangle_instesects},
+        collision::{Collider, Collision, capsule_triangle_instesects, closest_polygon_point},
     },
     world::{
         chunks::{
@@ -40,6 +40,7 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 
 // Other
 pub const COLLIDER_CHECK_RAD: i32 = 2;
+pub const GROUND_CHECK_RAD: f32 = 1.0;
 
 pub struct World {
     pub spawn_pos: Vec3,
@@ -282,17 +283,14 @@ impl World {
                 for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD) {
                     let world_pos = Vec3::new(x as f32, y as f32, z as f32);
                     let Some(chunk) = self.get_chunk(&ChunkPos::from_world_pos(&world_pos)) else {
-                        println!("chunk not found");
                         continue;
                     };
                     let cell_pos = LocalPos::from_world_pos(&world_pos, false);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
-                    println!("len {}", triangles.len());
                     for triangle in triangles {
                         if let Some(coll) =
                             capsule_triangle_instesects(center_a, center_b, radius, triangle)
                         {
-                            println!("Collision detected!");
                             collisions.push(coll);
                         };
                     }
@@ -306,6 +304,9 @@ impl World {
         for coll in collisions {
             if coll.normal.dot(Vec3::Y) > 0.7 {
                 player.on_ground = true;
+                if player.velocity.y < 0.0 {
+                    player.velocity.y = 0.0;
+                }
             }
 
             player.pos += coll.normal * coll.penetration;
@@ -317,7 +318,7 @@ impl World {
     }
 
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
-        player.on_ground = false;
+        player.on_ground = self.check_player_ground(player);
         let collisions = self.check_player_collision(player);
         if !collisions.is_empty() {
             self.resolve_collision(player, &collisions);
@@ -328,5 +329,45 @@ impl World {
         }
         player.pos += player.velocity * dt;
         player.mv_camera();
+    }
+
+    pub fn check_player_ground(&self, player: &mut Player) -> bool {
+        let Collider::Capsule {
+            center_a, radius, ..
+        } = &player.collider.model(player.to_game_object())
+        else {
+            return false;
+        };
+
+        let pos = player.pos;
+        let mut triangles = Vec::new();
+        for y in (pos.y as i32 - 1)..pos.y as i32 + 1 {
+            let world_pos = Vec3::new(pos.x, y as f32, pos.z);
+            let Some(chunk) = self.get_chunk(&ChunkPos::from_world_pos(&world_pos)) else {
+                continue;
+            };
+            let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+            triangles.extend(Chunk::get_density_triangles(
+                &cell_pos,
+                &chunk.density_points,
+            ));
+        }
+        if triangles.is_empty() {
+            println!("Not found triangles");
+            return false;
+        };
+        println!("Found something: {}", triangles.len());
+        for triangle in triangles {
+            let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
+            let normal = (t1 - t0).cross(t2 - t0).normalize();
+            let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
+            if distance >= *radius
+                && distance <= radius + GROUND_CHECK_RAD
+                && normal.dot(Vec3::Y) > 0.7
+            {
+                return true;
+            }
+        }
+        false
     }
 }

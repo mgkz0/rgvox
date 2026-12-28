@@ -39,7 +39,7 @@ impl Camera {
     }
 
     pub fn proj_mat(&self, aspect_ratio: f32) -> Mat4 {
-            camera::lh::proj::vulkan::perspective(self.fov, aspect_ratio, self.near, self.far) 
+        camera::lh::proj::vulkan::perspective(self.fov, aspect_ratio, self.near, self.far)
     }
 
     pub fn view_mat(&self) -> Mat4 {

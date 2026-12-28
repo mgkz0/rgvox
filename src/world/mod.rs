@@ -4,7 +4,7 @@ pub mod threads;
 
 use std::{collections::HashMap, sync::Arc};
 
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 
 use crate::{
     objects::{GO, ObjectId, block::Block, player::Player},
@@ -283,7 +283,8 @@ impl World {
                     let Some(chunk) = self.get_chunk(&ChunkPos::new(x, y, z)) else {
                         continue;
                     };
-                    let cell_pos = LocalPos::from_world_pos(&pos.as_vec3(), false);
+                    let world_pos = IVec3::new(x, y, z);
+                    let cell_pos = LocalPos::from_world_pos(&world_pos.as_vec3(), false);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
                     for triangle in triangles {
                         if let Some(coll) =

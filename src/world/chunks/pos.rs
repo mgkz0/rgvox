@@ -34,9 +34,10 @@ impl ChunkPos {
         Self { x, y, z }
     }
     pub fn from_world_pos(pos: &Vec3) -> Self {
-        let x = pos.x.floor() as i32 / CHUNK_X_Z as i32;
-        let z = pos.z.floor() as i32 / CHUNK_X_Z as i32;
-        let y = pos.y.floor() as i32 / CHUNK_Y as i32;
+        let i_pos = pos.floor().as_ivec3();
+        let x = i_pos.x.div_euclid(CHUNK_X_Z as i32);
+        let z = i_pos.z.div_euclid(CHUNK_X_Z as i32);
+        let y = i_pos.y.div_euclid(CHUNK_Y as i32);
         Self::new(x, y, z)
     }
 

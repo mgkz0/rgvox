@@ -30,11 +30,14 @@ pub struct Player {
     pub rot: Vec3,
     is_running: bool,
     pub camera: Camera,
-    speed: f32,
     run_modif: f32,
     height: f32,
     pub collider: Collider,
     viewmode: ViewMode,
+
+    pub speed: f32,
+    pub velocity: Vec3,
+    pub on_ground: bool,
 }
 
 impl Player {
@@ -58,6 +61,8 @@ impl Player {
             height,
             collider,
             viewmode,
+            on_ground: false,
+            velocity: Vec3::ZERO,
         }
     }
 
@@ -94,15 +99,17 @@ impl Player {
     }
 
     pub fn mv(&mut self, dir: MovementDir, dt: f32) {
-        let v = self.speed * dt;
+        let mut direction = Vec3::ZERO;
         match dir {
-            MovementDir::Forward => self.pos += self.forward() * v,
-            MovementDir::Backward => self.pos -= self.forward() * v,
-            MovementDir::Right => self.pos += self.right() * v,
-            MovementDir::Left => self.pos -= self.right() * v,
-            MovementDir::Up => self.pos -= Vec3::Y * v,
-            MovementDir::Down => self.pos += Vec3::Y * v,
+            MovementDir::Forward => direction += self.forward(),
+            MovementDir::Backward => direction -= self.forward(),
+            MovementDir::Right => direction += self.right(),
+            MovementDir::Left => direction -= self.right(),
+            _ => return,
         }
+        self.velocity.x = direction.x * self.speed;
+        self.velocity.z = direction.z * self.speed;
+        self.pos += self.velocity * dt;
         self.mv_camera();
     }
 

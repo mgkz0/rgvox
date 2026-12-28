@@ -149,7 +149,7 @@ impl Chunk {
         cell_pos: &LocalPos,
         density_points: &[i8; DENSITY_SIZE],
     ) -> Vec<[Vec3; 3]> {
-        let den_vals = Self::get_density_corners(density_points, &cell_pos);
+        let den_vals = Self::get_density_corners(density_points, cell_pos);
         let mut cube_idx: usize = 0;
 
         for i in 0..8 {

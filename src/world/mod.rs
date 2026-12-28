@@ -8,7 +8,10 @@ use glam::Vec3;
 
 use crate::{
     objects::{GO, ObjectId, block::Block, player::Player},
-    physics::collision::{Collider, Collision, capsule_triangle_instesects},
+    physics::{
+        GRAVITY,
+        collision::{Collider, Collision, capsule_triangle_instesects},
+    },
     world::{
         chunks::{
             Chunk, Column,
@@ -217,7 +220,7 @@ impl World {
     pub fn update(&mut self, player: &mut Player) {
         self.handle_threads_chunk_task_results();
 
-        self.check_player_collision(player);
+        self.update_player_state(player);
 
         let chunk_pos = ChunkPos::from_world_pos(&player.pos);
         let local_pos = LocalPos::from_world_pos(&player.pos, false);
@@ -262,14 +265,14 @@ impl World {
         objects
     }
 
-    pub fn check_player_collision(&self, player: &mut Player) {
+    pub fn check_player_collision(&self, player: &mut Player) -> Vec<Collision> {
         let Collider::Capsule {
             center_a,
             center_b,
             radius,
         } = &player.collider.model(player.to_game_object())
         else {
-            return;
+            return Vec::new();
         };
         let pos = player.pos.as_ivec3();
         let mut collisions = Vec::new();
@@ -291,6 +294,31 @@ impl World {
                     }
                 }
             }
+        }
+        return collisions;
+    }
+
+    pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
+        for coll in collisions {
+            if coll.normal.dot(Vec3::Y) > 0.7 {
+                player.on_ground = true;
+            }
+
+            player.pos += coll.normal * coll.penetration;
+            let vn = player.velocity.dot(coll.normal);
+            if vn < 0.0 {
+                player.velocity -= coll.normal * vn;
+            }
+        }
+    }
+
+    pub fn update_player_state(&self, player: &mut Player) {
+        if !player.on_ground {
+            player.velocity.y -= GRAVITY;
+        }
+        let collisions = self.check_player_collision(player);
+        if !collisions.is_empty() {
+            self.resolve_collision(player, &collisions);
         }
     }
 }

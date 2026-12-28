@@ -81,8 +81,8 @@ impl Collider {
 }
 
 pub struct Collision {
-    normal: Vec3,
-    penetration: f32,
+    pub normal: Vec3,
+    pub penetration: f32,
 }
 
 impl Collision {
@@ -248,5 +248,3 @@ pub fn capsule_triangle_instesects(
     };
     return None;
 }
-
-pub fn resolve_collision(player: &mut Player, collisions: &[Collision]) {}

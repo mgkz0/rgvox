@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::objects::mesh::Mesh;
 use crate::world::chunks::pos::ChunkPos;
+use crate::world::worldgen::{flat_chunk, generate};
 use crate::world::*;
 
 pub enum ChunkTask {
@@ -12,8 +13,9 @@ pub enum ChunkTask {
         revision: u64,
     },
     Generation {
+        world_type: WorldType,
+        perlin: Perlin,
         pos: ChunkPos,
-        surface_y: i32,
     },
     Stop,
 }
@@ -34,8 +36,15 @@ impl ChunkTask {
                     revision: revision + 1,
                 }
             }
-            Self::Generation { pos, surface_y } => {
-                let chunk = Chunk::flat(pos.y, surface_y);
+            Self::Generation {
+                pos,
+                world_type,
+                perlin,
+            } => {
+                let chunk = match world_type {
+                    WorldType::Flat(surface_y) => flat_chunk(pos.y, surface_y),
+                    WorldType::Classic => generate(&perlin, &pos),
+                };
                 ChunkTaskRes::Generation { pos, chunk }
             }
             Self::Stop => ChunkTaskRes::Stop,

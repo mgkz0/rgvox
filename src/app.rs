@@ -11,7 +11,7 @@ use crate::objects::{
 };
 use crate::physics::collision::Collider;
 use crate::rendering::vulkan::VulkanRender;
-use crate::world::World;
+use crate::world::{World, WorldType};
 use glam::Vec3;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton};
 use winit::keyboard::KeyCode;
@@ -137,7 +137,7 @@ impl ApplicationHandler for App {
 
 impl App {
     pub fn new(title: String, height: u32, width: u32) -> Self {
-        let spawn_pos = Vec3::new(0.0, 20.0, 0.0);
+        let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
         Self {
             title,
             height,
@@ -157,7 +157,7 @@ impl App {
                 },
                 ViewMode::FirstPerson,
             ),
-            world: World::new(5, 2, spawn_pos),
+            world: World::new(5, 2, spawn_pos, 4444, WorldType::Classic),
             last_frame: Instant::now(),
             pressed_keys: HashSet::new(),
             last_mouse_position: None,

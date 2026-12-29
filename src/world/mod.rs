@@ -40,7 +40,8 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 
 // Other
 pub const COLLIDER_CHECK_RAD: i32 = 2;
-pub const GROUND_CHECK_RAD: f32 = 1.0;
+pub const GROUND_CHECK_RAD: f32 = 0.1;
+const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
 pub struct World {
     pub spawn_pos: Vec3,
@@ -311,41 +312,40 @@ impl World {
     }
 
     pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
-        for coll in collisions {
-            if coll.normal.dot(Vec3::Y) > 0.7 {
-                if player.velocity.y < 0.0 {
-                    player.velocity.y = 0.0;
-                }
-            }
-            player.on_ground = true;
-            player.pos += coll.normal * coll.penetration;
-            let vn = player.velocity.dot(coll.normal);
-            if vn < 0.0 {
-                player.velocity = Vec3::ZERO;
-            }
-        }
+    let mut correction = Vec3::ZERO;
+
+    for coll in collisions {
+        correction += coll.normal * coll.penetration;
     }
 
-    pub fn update_player_state(&self, player: &mut Player, dt: f32) {
-        println!(
-            "pos: {:?}, vel: {:?}, grounded: {}",
-            player.pos, player.velocity, player.on_ground
-        );
-        let collisions = self.check_player_collision(player);
-        if !collisions.is_empty() {
-            println!("COLLISION DETECTED");
-            self.resolve_collision(player, &collisions);
+    player.pos += correction;
+
+    for coll in collisions {
+        let vn = player.velocity.dot(coll.normal);
+
+        if vn < 0.0 {
+            player.velocity -= coll.normal * vn;
         }
-        player.on_ground = self.check_player_ground(player);
+    }
+}
+
+    pub fn update_player_state(&self, player: &mut Player, dt: f32) {
         if !player.on_ground {
             player.velocity.y -= GRAVITY * dt;
-        } else {
+        } else if player.velocity.y < 0.0 {
             player.velocity.y = 0.0;
         }
+
+        let collisions = self.check_player_collision(player);
+
+        if !collisions.is_empty() {
+            self.resolve_collision(player, &collisions);
+        }
+
+        player.on_ground = self.check_player_ground(player);
         player.pos += player.velocity * dt;
         player.mv_camera();
     }
-
     pub fn check_player_ground(&self, player: &mut Player) -> bool {
         let Collider::Capsule {
             center_a, radius, ..
@@ -356,7 +356,7 @@ impl World {
 
         let pos = player.pos;
         let mut triangles_total = Vec::new();
-        for y in (pos.y as i32 - 1)..pos.y as i32 + 1 {
+        for y in (pos.y as i32 - 2)..pos.y as i32 + 2 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
             let cell_pos = LocalPos::from_world_pos(&world_pos, false);
             let chunk_pos = ChunkPos::from_world_pos(&world_pos);
@@ -375,19 +375,22 @@ impl World {
             }
         }
         if triangles_total.is_empty() {
+            println!("EMPTY!");
             return false;
         };
         for triangle in triangles_total {
             let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
             let normal = (t1 - t0).cross(t2 - t0).normalize();
             let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
-            if distance.sqrt() >= *radius
+
+            if distance.sqrt() >= *radius - GROUND_PEN_TOLERANCE
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) > 0.7
+                && normal.dot(Vec3::Y) >= 0.7
             {
                 return true;
             }
         }
+        println!("FALSE!");
         false
     }
 

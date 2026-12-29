@@ -192,7 +192,7 @@ impl App {
             }
         } else {
             if MOVEMENT_KEYS.contains(&key) {
-                self.stop_player(key);
+                self.player.stop();
             }
             self.pressed_keys.remove(&key);
             if key == KeyCode::ShiftLeft {
@@ -224,16 +224,6 @@ impl App {
 
         if self.pressed_keys.contains(&KeyCode::ControlLeft) {
             self.player.mv(MovementDir::Down);
-        }
-    }
-
-    pub fn stop_player(&mut self, key: KeyCode) {
-        match key {
-            KeyCode::KeyW => self.player.stop(MovementDir::Forward),
-            KeyCode::KeyS => self.player.stop(MovementDir::Backward),
-            KeyCode::KeyA => self.player.stop(MovementDir::Left),
-            KeyCode::KeyD => self.player.stop(MovementDir::Right),
-            _ => return,
         }
     }
 

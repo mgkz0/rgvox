@@ -23,7 +23,7 @@ const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
 
 pub const DEFAULT_PLAYER_SPEED: f32 = 0.5;
 pub const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
-pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 3.0;
+pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 1.5;
 
 pub struct Player {
     pub pos: Vec3,
@@ -117,11 +117,11 @@ impl Player {
         self.mv_camera();
     }
 
-    pub fn stop(&mut self, dir: MovementDir) {
-        let direction = self.dir_vec(dir);
-        self.velocity.x = direction.x / self.speed;
-        self.velocity.z = direction.z / self.speed;
+    pub fn stop(&mut self,) {
+        self.velocity.x = 0.0;
+        self.velocity.z = 0.0;
     }
+
     pub fn switch_running(&mut self) {
         if self.is_running {
             self.speed /= self.run_modif;

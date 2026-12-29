@@ -98,18 +98,29 @@ impl Player {
         }
     }
 
-    pub fn mv(&mut self, dir: MovementDir) {
-        let direction = match dir {
+    pub fn dir_vec(&self, dir: MovementDir) -> Vec3 {
+        let dir_vec = match dir {
             MovementDir::Forward => self.forward(),
             MovementDir::Backward => -self.forward(),
             MovementDir::Right => self.right(),
             MovementDir::Left => -self.right(),
-            _ => return,
+            MovementDir::Up => self.up(),
+            MovementDir::Down => -self.up(),
         };
+        dir_vec
+    }
 
+    pub fn mv(&mut self, dir: MovementDir) {
+        let direction = self.dir_vec(dir);
         self.velocity.x = direction.x * self.speed;
         self.velocity.z = direction.z * self.speed;
         self.mv_camera();
+    }
+
+    pub fn stop(&mut self, dir: MovementDir) {
+        let direction = self.dir_vec(dir);
+        self.velocity.x = direction.x / self.speed;
+        self.velocity.z = direction.z / self.speed;
     }
     pub fn switch_running(&mut self) {
         if self.is_running {

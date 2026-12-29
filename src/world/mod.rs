@@ -312,12 +312,12 @@ impl World {
 
     pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
         for coll in collisions {
-            if coll.normal.dot(Vec3::Y) > 0.5 {
+            if coll.normal.dot(Vec3::Y) > 0.7 {
                 if player.velocity.y < 0.0 {
                     player.velocity.y = 0.0;
                 }
             }
-
+            player.on_ground = true;
             player.pos += coll.normal * coll.penetration;
             let vn = player.velocity.dot(coll.normal);
             if vn < 0.0 {
@@ -383,7 +383,7 @@ impl World {
             let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
             if distance.sqrt() >= *radius
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) > 0.6
+                && normal.dot(Vec3::Y) > 0.7
             {
                 return true;
             }

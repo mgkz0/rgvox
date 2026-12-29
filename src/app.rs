@@ -25,6 +25,15 @@ use winit::{
     window::{Window, WindowId},
 };
 
+const MOVEMENT_KEYS: [KeyCode; 6] = [
+    KeyCode::KeyW,
+    KeyCode::KeyA,
+    KeyCode::KeyS,
+    KeyCode::KeyD,
+    KeyCode::Space,
+    KeyCode::ControlLeft,
+];
+
 pub struct App {
     pub title: String,
     pub height: u32,
@@ -80,7 +89,7 @@ impl ApplicationHandler for App {
                     self.window.as_ref().unwrap().inner_size(),
                 );
                 self.world.update(&mut self.player, dt);
-                self.update_camera(dt.min(0.05));
+                self.handle_player_move();
             }
             WindowEvent::Resized(size) => {
                 renderer.resize(size, &self.world.chunk_objects(), &self.player.camera);
@@ -144,7 +153,7 @@ impl App {
                 Collider::Capsule {
                     center_a: Vec3::Y * 0.35,
                     center_b: Vec3::Y * (1.8 - 0.35),
-                    radius: 0.35,
+                    radius: 0.25,
                 },
                 ViewMode::FirstPerson,
             ),
@@ -182,6 +191,9 @@ impl App {
                 _ => return,
             }
         } else {
+            if MOVEMENT_KEYS.contains(&key) {
+                self.stop_player(key);
+            }
             self.pressed_keys.remove(&key);
             if key == KeyCode::ShiftLeft {
                 self.player.switch_running();
@@ -189,7 +201,7 @@ impl App {
         };
     }
 
-    pub fn update_camera(&mut self, dt: f32) {
+    pub fn handle_player_move(&mut self) {
         if self.pressed_keys.contains(&KeyCode::KeyW) {
             self.player.mv(MovementDir::Forward);
         }
@@ -212,6 +224,16 @@ impl App {
 
         if self.pressed_keys.contains(&KeyCode::ControlLeft) {
             self.player.mv(MovementDir::Down);
+        }
+    }
+
+    pub fn stop_player(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::KeyW => self.player.stop(MovementDir::Forward),
+            KeyCode::KeyS => self.player.stop(MovementDir::Backward),
+            KeyCode::KeyA => self.player.stop(MovementDir::Left),
+            KeyCode::KeyD => self.player.stop(MovementDir::Right),
+            _ => return,
         }
     }
 

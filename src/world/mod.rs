@@ -326,16 +326,14 @@ impl World {
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
         if !player.on_ground {
             player.velocity.y -= GRAVITY * dt;
-        } else if player.velocity.y < 0.0 {
+        } else {
             player.velocity.y = 0.0;
         }
 
-        for _ in 0..4 {
-            let collisions = self.check_player_collision(player);
+        let collisions = self.check_player_collision(player);
 
-            if !collisions.is_empty() {
-                self.resolve_collision(player, &collisions);
-            }
+        if !collisions.is_empty() {
+            self.resolve_collision(player, &collisions);
         }
 
         player.on_ground = self.check_player_ground(player);

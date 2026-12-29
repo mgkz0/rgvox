@@ -4,6 +4,7 @@ use crate::world::{DENSITY_Y, chunks::{
     Chunk,
     pos::{ChunkPos, LocalPos},
 }};
+use glam::Vec3;
 use noise::{NoiseFn, Perlin};
 
 pub fn generate_density(world_y: f32, surface_y: f32) -> i8 {
@@ -27,6 +28,18 @@ pub fn flat_chunk(y: i32, surface_y: i32) -> Chunk {
     }
 
 
+pub fn get_height(n: &Perlin, pos: &Vec3) -> f32 {
+    let x = pos.x as f64;
+        let z = pos.z as f64;
+
+        let large = n.get([x * 0.003, z * 0.003]);
+        let medium = n.get([x * 0.015, z * 0.015]);
+        let small = n.get([x * 0.06, z * 0.06]);
+
+        let height = 50.0 + large * 35.0 + medium * 10.0 + small * 3.0;
+    height as f32
+}
+
 pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
     let mut chunk = Chunk::new();
     let density_points = Arc::make_mut(&mut chunk.density_points);
@@ -34,16 +47,19 @@ pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
     for (addr, point) in density_points.iter_mut().enumerate() {
         let pos = LocalPos::from_addr(addr, true);
         let w_pos = pos.to_world_pos(chunk_pos);
-        let x = w_pos.x as f64;
-        let z = w_pos.z as f64;
-
-        let large = n.get([x * 0.003, z * 0.003]);
-        let medium = n.get([x * 0.015, z * 0.015]);
-        let small = n.get([x * 0.06, z * 0.06]);
-
-        let height = 50.0 + large * 35.0 + medium * 10.0 + small * 3.0;
+        let height = get_height(n, &w_pos);
         let density = generate_density(w_pos.y, height as f32);
         *point = density;
+    }
+
+    for (addr, cell) in density_cells.iter_mut().enumerate() {
+        let pos = LocalPos::from_addr(addr, false);
+        let w_pos = pos.to_world_pos(chunk_pos);
+        let height = get_height(n, &w_pos);        
+        if height < 40.0 {
+            *cell = 2;
+        }
+
     }
     chunk.mesh = Chunk::build_chunk_mesh(density_points, density_cells);
     chunk

@@ -40,7 +40,8 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 
 // Other
 pub const COLLIDER_CHECK_RAD: i32 = 2;
-pub const GROUND_CHECK_RAD: f32 = 1.0;
+pub const GROUND_CHECK_RAD: f32 = 0.1;
+const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
 pub struct World {
     pub spawn_pos: Vec3,
@@ -219,7 +220,6 @@ impl World {
     }
 
     pub fn update(&mut self, player: &mut Player, dt: f32) {
-        //println!("X: {}, y: {}, Z: {}", player.pos.x as i32, player.pos.y as i32, player.pos.z as i32);
         self.handle_threads_chunk_task_results();
 
         self.update_player_state(player, dt);
@@ -287,11 +287,7 @@ impl World {
                     let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
-                    //println!("cell pos: {}, {}, {}", cell_pos.x, cell_pos.y, cell_pos.z);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
-                    if !triangles.is_empty() {
-                        //println!("len: {}", triangles.len());
-                    }
                     for triangle in triangles {
                         let w_triangle = [
                             World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
@@ -310,38 +306,32 @@ impl World {
         return collisions;
     }
 
+    // TODO fix current unstable collision resolving method,add something like capsule sweep, with
+    // potential position / movement correction & stable on_ground syncronization.
     pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
         for coll in collisions {
-            if coll.normal.dot(Vec3::Y) > 0.5 {
-                if player.velocity.y < 0.0 {
-                    player.velocity.y = 0.0;
-                }
-            }
-
-            player.pos += coll.normal * coll.penetration;
             let vn = player.velocity.dot(coll.normal);
+
             if vn < 0.0 {
-                player.velocity = Vec3::ZERO;
+                player.velocity -= coll.normal * vn;
             }
         }
     }
 
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
-        println!(
-            "pos: {:?}, vel: {:?}, grounded: {}",
-            player.pos, player.velocity, player.on_ground
-        );
+        if player.on_ground {
+            player.velocity.y = 0.0;
+        } else {
+            player.velocity.y -= GRAVITY * dt;
+        }
+
         let collisions = self.check_player_collision(player);
+
         if !collisions.is_empty() {
-            println!("COLLISION DETECTED");
             self.resolve_collision(player, &collisions);
         }
+
         player.on_ground = self.check_player_ground(player);
-        if !player.on_ground {
-            player.velocity.y -= GRAVITY * dt;
-        } else {
-            player.velocity.y = 0.0;
-        }
         player.pos += player.velocity * dt;
         player.mv_camera();
     }
@@ -356,7 +346,7 @@ impl World {
 
         let pos = player.pos;
         let mut triangles_total = Vec::new();
-        for y in (pos.y as i32 - 1)..pos.y as i32 + 1 {
+        for y in (pos.y as i32 - 2)..pos.y as i32 + 3 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
             let cell_pos = LocalPos::from_world_pos(&world_pos, false);
             let chunk_pos = ChunkPos::from_world_pos(&world_pos);
@@ -381,9 +371,10 @@ impl World {
             let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
             let normal = (t1 - t0).cross(t2 - t0).normalize();
             let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
-            if distance.sqrt() >= *radius
+
+            if distance.sqrt() >= *radius - GROUND_PEN_TOLERANCE
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) > 0.6
+                && normal.dot(Vec3::Y) >= 0.3
             {
                 return true;
             }

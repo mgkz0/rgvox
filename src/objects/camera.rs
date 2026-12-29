@@ -39,10 +39,7 @@ impl Camera {
     }
 
     pub fn proj_mat(&self, aspect_ratio: f32) -> Mat4 {
-        let mut proj =
-            camera::lh::proj::vulkan::perspective(self.fov, aspect_ratio, self.near, self.far);
-        proj.y_axis.y *= -1.0;
-        proj
+        camera::lh::proj::vulkan::perspective(self.fov, aspect_ratio, self.near, self.far)
     }
 
     pub fn view_mat(&self) -> Mat4 {
@@ -51,7 +48,7 @@ impl Camera {
 
     pub fn rotate(&mut self, dx: f32, dy: f32) {
         self.rot.y += dx * self.sens;
-        self.rot.x += dy * self.sens;
+        self.rot.x -= dy * self.sens;
         let limit = 89.0_f32.to_radians();
         self.rot.x = self.rot.x.clamp(-limit, limit);
     }

@@ -2,13 +2,16 @@ pub mod chunks;
 pub mod marching_cube_tables;
 pub mod threads;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{array, collections::HashMap, sync::Arc};
 
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 
 use crate::{
     objects::{GO, ObjectId, block::Block, player::Player},
-    physics::collision::{Collider, Collision, capsule_triangle_instesects},
+    physics::{
+        GRAVITY,
+        collision::{Collider, Collision, capsule_triangle_instesects, closest_polygon_point},
+    },
     world::{
         chunks::{
             Chunk, Column,
@@ -37,6 +40,7 @@ pub const DENSITY_SIZE: usize = (DENSITY_X_Z * DENSITY_X_Z * DENSITY_Y) as usize
 
 // Other
 pub const COLLIDER_CHECK_RAD: i32 = 2;
+pub const GROUND_CHECK_RAD: f32 = 1.0;
 
 pub struct World {
     pub spawn_pos: Vec3,
@@ -52,7 +56,7 @@ pub struct World {
 impl World {
     pub fn new(render_horizontal: u32, render_vertical: u32, spawn_pos: Vec3) -> Self {
         let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
-        let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, spawn_pos.y as i32);
+        let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, 10);
         let spawn_column = Column::new(spawn_chunk_pos.y, spawn_chunk);
 
         Self {
@@ -60,7 +64,7 @@ impl World {
             render_horizontal,
             render_vertical,
             columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
-            surface_y: spawn_pos.y as i32,
+            surface_y: 10,
             prev_pos: None,
             thread_pool: ThreadPool::new(),
         }
@@ -214,10 +218,11 @@ impl World {
         }
     }
 
-    pub fn update(&mut self, player: &mut Player) {
+    pub fn update(&mut self, player: &mut Player, dt: f32) {
+        //println!("X: {}, y: {}, Z: {}", player.pos.x as i32, player.pos.y as i32, player.pos.z as i32);
         self.handle_threads_chunk_task_results();
 
-        self.check_player_collision(player);
+        self.update_player_state(player, dt);
 
         let chunk_pos = ChunkPos::from_world_pos(&player.pos);
         let local_pos = LocalPos::from_world_pos(&player.pos, false);
@@ -262,29 +267,39 @@ impl World {
         objects
     }
 
-    pub fn check_player_collision(&self, player: &mut Player) {
+    pub fn check_player_collision(&self, player: &mut Player) -> Vec<Collision> {
         let Collider::Capsule {
             center_a,
             center_b,
             radius,
         } = &player.collider.model(player.to_game_object())
         else {
-            return;
+            return Vec::new();
         };
         let pos = player.pos.as_ivec3();
         let mut collisions = Vec::new();
-
-        for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD) {
-            for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD) {
-                for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD) {
-                    let Some(chunk) = self.get_chunk(&ChunkPos::new(x, y, z)) else {
+        for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD + 1) {
+            for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD + 1) {
+                for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD + 1) {
+                    let world_pos = Vec3::new(x as f32, y as f32, z as f32);
+                    let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+                    let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+                    let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
-                    let cell_pos = LocalPos::from_world_pos(&pos.as_vec3(), false);
+                    //println!("cell pos: {}, {}, {}", cell_pos.x, cell_pos.y, cell_pos.z);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+                    if !triangles.is_empty() {
+                        //println!("len: {}", triangles.len());
+                    }
                     for triangle in triangles {
+                        let w_triangle = [
+                            World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
+                            World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
+                            World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
+                        ];
                         if let Some(coll) =
-                            capsule_triangle_instesects(center_a, center_b, radius, triangle)
+                            capsule_triangle_instesects(center_a, center_b, radius, w_triangle)
                         {
                             collisions.push(coll);
                         };
@@ -292,5 +307,104 @@ impl World {
                 }
             }
         }
+        return collisions;
+    }
+
+    pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
+        for coll in collisions {
+            if coll.normal.dot(Vec3::Y) > 0.5 {
+                if player.velocity.y < 0.0 {
+                    player.velocity.y = 0.0;
+                }
+            }
+
+            player.pos += coll.normal * coll.penetration;
+            let vn = player.velocity.dot(coll.normal);
+            if vn < 0.0 {
+                player.velocity = Vec3::ZERO;
+            }
+        }
+    }
+
+    pub fn update_player_state(&self, player: &mut Player, dt: f32) {
+        println!(
+            "pos: {:?}, vel: {:?}, grounded: {}",
+            player.pos, player.velocity, player.on_ground
+        );
+        let collisions = self.check_player_collision(player);
+        if !collisions.is_empty() {
+            println!("COLLISION DETECTED");
+            self.resolve_collision(player, &collisions);
+        }
+        player.on_ground = self.check_player_ground(player);
+        if !player.on_ground {
+            player.velocity.y -= GRAVITY * dt;
+        } else {
+            player.velocity.y = 0.0;
+        }
+        player.pos += player.velocity * dt;
+        player.mv_camera();
+    }
+
+    pub fn check_player_ground(&self, player: &mut Player) -> bool {
+        let Collider::Capsule {
+            center_a, radius, ..
+        } = &player.collider.model(player.to_game_object())
+        else {
+            return false;
+        };
+
+        let pos = player.pos;
+        let mut triangles_total = Vec::new();
+        for y in (pos.y as i32 - 1)..pos.y as i32 + 1 {
+            let world_pos = Vec3::new(pos.x, y as f32, pos.z);
+            let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+            let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+            let Some(chunk) = self.get_chunk(&chunk_pos) else {
+                continue;
+            };
+
+            let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+            for triangle in triangles {
+                let w_triangle = [
+                    World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
+                    World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
+                    World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
+                ];
+                triangles_total.push(w_triangle);
+            }
+        }
+        if triangles_total.is_empty() {
+            return false;
+        };
+        for triangle in triangles_total {
+            let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
+            let normal = (t1 - t0).cross(t2 - t0).normalize();
+            let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
+            if distance.sqrt() >= *radius
+                && distance.sqrt() <= radius + GROUND_CHECK_RAD
+                && normal.dot(Vec3::Y) > 0.6
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn local_float_to_world_pos(
+        local_pos: &Vec3,
+        chunk_pos: &ChunkPos,
+        is_density: bool,
+    ) -> Vec3 {
+        let (max_y, max_x_z) = if is_density {
+            (DENSITY_Y, DENSITY_X_Z)
+        } else {
+            (CHUNK_Y, CHUNK_X_Z)
+        };
+        Vec3::new(
+            local_pos.x + (chunk_pos.x * max_x_z as i32) as f32,
+            local_pos.y + (chunk_pos.y * max_y as i32) as f32,
+            local_pos.z + (chunk_pos.z * max_x_z as i32) as f32,
+        )
     }
 }

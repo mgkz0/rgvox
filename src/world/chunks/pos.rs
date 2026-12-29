@@ -34,9 +34,10 @@ impl ChunkPos {
         Self { x, y, z }
     }
     pub fn from_world_pos(pos: &Vec3) -> Self {
-        let x = pos.x.floor() as i32 / CHUNK_X_Z as i32;
-        let z = pos.z.floor() as i32 / CHUNK_X_Z as i32;
-        let y = pos.y.floor() as i32 / CHUNK_Y as i32;
+        let i_pos = pos.floor().as_ivec3();
+        let x = i_pos.x.div_euclid(CHUNK_X_Z as i32);
+        let z = i_pos.z.div_euclid(CHUNK_X_Z as i32);
+        let y = i_pos.y.div_euclid(CHUNK_Y as i32);
         Self::new(x, y, z)
     }
 
@@ -76,6 +77,7 @@ impl ChunkPos {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct LocalPos {
     pub max_x_z: u32,
     pub max_y: u32,
@@ -154,5 +156,9 @@ impl LocalPos {
             self.y as f32 + (chunk_pos.y * self.max_y as i32) as f32,
             self.z as f32 + (chunk_pos.z * self.max_x_z as i32) as f32,
         )
+    }
+
+    pub fn to_vec3(&self) -> Vec3 {
+        Vec3::new(self.x as f32, self.y as f32, self.z as f32)
     }
 }

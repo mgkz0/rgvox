@@ -153,7 +153,7 @@ impl App {
                 Collider::Capsule {
                     center_a: Vec3::Y * 0.35,
                     center_b: Vec3::Y * (1.8 - 0.35),
-                    radius: 0.25,
+                    radius: 0.35,
                 },
                 ViewMode::FirstPerson,
             ),

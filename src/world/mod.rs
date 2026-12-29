@@ -311,23 +311,17 @@ impl World {
         return collisions;
     }
 
+    // TODO fix current unstable collision resolving method,add something like capsule sweep, with
+    // potential position / movement correction & stable on_ground syncronization.
     pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
-    let mut correction = Vec3::ZERO;
+        for coll in collisions {
+            let vn = player.velocity.dot(coll.normal);
 
-    for coll in collisions {
-        correction += coll.normal * coll.penetration;
-    }
-
-    player.pos += correction;
-
-    for coll in collisions {
-        let vn = player.velocity.dot(coll.normal);
-
-        if vn < 0.0 {
-            player.velocity -= coll.normal * vn;
+            if vn < 0.0 {
+                player.velocity -= coll.normal * vn;
+            }
         }
     }
-}
 
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
         if !player.on_ground {
@@ -336,10 +330,12 @@ impl World {
             player.velocity.y = 0.0;
         }
 
-        let collisions = self.check_player_collision(player);
+        for _ in 0..4 {
+            let collisions = self.check_player_collision(player);
 
-        if !collisions.is_empty() {
-            self.resolve_collision(player, &collisions);
+            if !collisions.is_empty() {
+                self.resolve_collision(player, &collisions);
+            }
         }
 
         player.on_ground = self.check_player_ground(player);
@@ -356,7 +352,7 @@ impl World {
 
         let pos = player.pos;
         let mut triangles_total = Vec::new();
-        for y in (pos.y as i32 - 2)..pos.y as i32 + 2 {
+        for y in (pos.y as i32 - 3)..pos.y as i32 + 3 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
             let cell_pos = LocalPos::from_world_pos(&world_pos, false);
             let chunk_pos = ChunkPos::from_world_pos(&world_pos);
@@ -375,7 +371,6 @@ impl World {
             }
         }
         if triangles_total.is_empty() {
-            println!("EMPTY!");
             return false;
         };
         for triangle in triangles_total {
@@ -385,12 +380,11 @@ impl World {
 
             if distance.sqrt() >= *radius - GROUND_PEN_TOLERANCE
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) >= 0.7
+                && normal.dot(Vec3::Y) >= 0.3
             {
                 return true;
             }
         }
-        println!("FALSE!");
         false
     }
 

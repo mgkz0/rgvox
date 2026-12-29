@@ -117,7 +117,7 @@ impl Player {
         self.mv_camera();
     }
 
-    pub fn stop(&mut self,) {
+    pub fn stop(&mut self) {
         self.velocity.x = 0.0;
         self.velocity.z = 0.0;
     }

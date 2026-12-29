@@ -220,7 +220,6 @@ impl World {
     }
 
     pub fn update(&mut self, player: &mut Player, dt: f32) {
-        //println!("X: {}, y: {}, Z: {}", player.pos.x as i32, player.pos.y as i32, player.pos.z as i32);
         self.handle_threads_chunk_task_results();
 
         self.update_player_state(player, dt);
@@ -288,11 +287,7 @@ impl World {
                     let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
-                    //println!("cell pos: {}, {}, {}", cell_pos.x, cell_pos.y, cell_pos.z);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
-                    if !triangles.is_empty() {
-                        //println!("len: {}", triangles.len());
-                    }
                     for triangle in triangles {
                         let w_triangle = [
                             World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
@@ -324,10 +319,10 @@ impl World {
     }
 
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
-        if !player.on_ground {
-            player.velocity.y -= GRAVITY * dt;
-        } else {
+        if player.on_ground {
             player.velocity.y = 0.0;
+        } else {
+            player.velocity.y -= GRAVITY * dt;
         }
 
         let collisions = self.check_player_collision(player);
@@ -340,6 +335,7 @@ impl World {
         player.pos += player.velocity * dt;
         player.mv_camera();
     }
+
     pub fn check_player_ground(&self, player: &mut Player) -> bool {
         let Collider::Capsule {
             center_a, radius, ..
@@ -350,7 +346,7 @@ impl World {
 
         let pos = player.pos;
         let mut triangles_total = Vec::new();
-        for y in (pos.y as i32 - 3)..pos.y as i32 + 3 {
+        for y in (pos.y as i32 - 2)..pos.y as i32 + 3 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
             let cell_pos = LocalPos::from_world_pos(&world_pos, false);
             let chunk_pos = ChunkPos::from_world_pos(&world_pos);

@@ -24,6 +24,7 @@ const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
 pub const DEFAULT_PLAYER_SPEED: f32 = 0.5;
 pub const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
 pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 1.5;
+pub const JUMP_SPEED: f32 = 5.0;
 
 pub struct Player {
     pub pos: Vec3,
@@ -35,6 +36,7 @@ pub struct Player {
     pub collider: Collider,
     viewmode: ViewMode,
 
+    pub jump_speed: f32,
     pub speed: f32,
     pub velocity: Vec3,
     pub on_ground: bool,
@@ -63,6 +65,7 @@ impl Player {
             viewmode,
             on_ground: false,
             velocity: Vec3::ZERO,
+            jump_speed: JUMP_SPEED,
         }
     }
 
@@ -120,6 +123,14 @@ impl Player {
     pub fn stop(&mut self) {
         self.velocity.x = 0.0;
         self.velocity.z = 0.0;
+    }
+
+    pub fn jump(&mut self) {
+        if self.on_ground {
+            self.velocity.y = self.jump_speed;
+            self.on_ground = false;
+            self.mv_camera();
+        }
     }
 
     pub fn switch_running(&mut self) {

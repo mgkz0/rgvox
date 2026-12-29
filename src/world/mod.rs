@@ -1,10 +1,12 @@
 pub mod chunks;
 pub mod marching_cube_tables;
 pub mod threads;
+pub mod worldgen;
 
 use std::{array, collections::HashMap, sync::Arc};
 
 use glam::{IVec3, Vec3};
+use noise::Perlin;
 
 use crate::{
     objects::{GO, ObjectId, block::Block, player::Player},
@@ -43,31 +45,40 @@ pub const COLLIDER_CHECK_RAD: i32 = 2;
 pub const GROUND_CHECK_RAD: f32 = 0.1;
 const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
+#[derive(Clone, Copy)]
+pub enum WorldType {
+    Classic,
+    Flat(i32),
+}
+
 pub struct World {
     pub spawn_pos: Vec3,
     columns: HashMap<u64, Column>,
-    // now just flat world with fixed surface, add worldgen later
-    pub surface_y: i32,
     prev_pos: Option<ChunkPos>,
     render_horizontal: u32,
     render_vertical: u32,
     thread_pool: ThreadPool,
+    perlin: Perlin,
+    world_type: WorldType,
 }
 
 impl World {
-    pub fn new(render_horizontal: u32, render_vertical: u32, spawn_pos: Vec3) -> Self {
-        let spawn_chunk_pos = ChunkPos::from_world_pos(&spawn_pos);
-        let spawn_chunk = Chunk::flat(spawn_chunk_pos.y, 10);
-        let spawn_column = Column::new(spawn_chunk_pos.y, spawn_chunk);
-
+    pub fn new(
+        render_horizontal: u32,
+        render_vertical: u32,
+        spawn_pos: Vec3,
+        seed: u32,
+        world_type: WorldType,
+    ) -> Self {
         Self {
             spawn_pos,
             render_horizontal,
             render_vertical,
-            columns: HashMap::from([(spawn_chunk_pos.column_addr(), spawn_column)]),
-            surface_y: 10,
+            columns: HashMap::new(),
             prev_pos: None,
             thread_pool: ThreadPool::new(),
+            perlin: Perlin::new(seed),
+            world_type,
         }
     }
 
@@ -131,7 +142,8 @@ impl World {
                 if with_creation {
                     self.thread_pool.push(ChunkTask::Generation {
                         pos,
-                        surface_y: self.surface_y,
+                        world_type: self.world_type,
+                        perlin: self.perlin,
                     });
                 } else {
                     return;
@@ -160,7 +172,8 @@ impl World {
             None => {
                 self.thread_pool.push(ChunkTask::Generation {
                     pos,
-                    surface_y: self.surface_y,
+                    world_type: self.world_type,
+                    perlin: self.perlin,
                 });
             }
         };

@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use glam::Vec3;
-use rand::RngExt;
 
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
@@ -55,12 +54,7 @@ pub struct Chunk {
 }
 
 impl Chunk {
-    fn generate_density(world_y: i32, surface_y: i32) -> i8 {
-        let value = surface_y - world_y;
-        value.clamp(-127, 127) as i8
-    }
-
-    pub fn empty() -> Self {
+    pub fn new() -> Self {
         Self {
             blocks: Arc::new([0; CHUNK_SIZE]),
             density_cells: Arc::new([0; CHUNK_SIZE]),
@@ -71,22 +65,6 @@ impl Chunk {
             mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
             revision: 0,
         }
-    }
-
-    pub fn flat(y: i32, surface_y: i32) -> Self {
-        let mut chunk = Self::empty();
-        let density_cells = Arc::make_mut(&mut chunk.density_cells);
-        let density_points = Arc::make_mut(&mut chunk.density_points);
-        for (addr, d) in density_points.iter_mut().enumerate() {
-            let loc_pos = LocalPos::from_addr(addr, true);
-            let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
-            //let val = Self::generate_density(world_y, surface_y);
-
-            let val = Self::generate_density(world_y, rand::rng().random_range(10..=11));
-            *d = val;
-        }
-        chunk.mesh = Self::build_chunk_mesh(density_points, density_cells);
-        chunk
     }
 
     pub fn block_id(&self, pos: &LocalPos) -> u16 {

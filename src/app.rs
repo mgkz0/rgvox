@@ -128,7 +128,7 @@ impl ApplicationHandler for App {
 
 impl App {
     pub fn new(title: String, height: u32, width: u32) -> Self {
-        let spawn_pos = Vec3::new(0.0, 15.0, 0.0);
+        let spawn_pos = Vec3::new(150.0, 150.0, -80.0);
         Self {
             title,
             height,

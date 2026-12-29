@@ -2,7 +2,7 @@ pub mod chunks;
 pub mod marching_cube_tables;
 pub mod threads;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{array, collections::HashMap, sync::Arc};
 
 use glam::{IVec3, Vec3};
 
@@ -278,18 +278,28 @@ impl World {
         };
         let pos = player.pos.as_ivec3();
         let mut collisions = Vec::new();
-        for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD) {
-            for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD) {
-                for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD) {
+        for x in (pos.x - COLLIDER_CHECK_RAD)..(pos.x + COLLIDER_CHECK_RAD + 1) {
+            for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD + 1) {
+                for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD + 1) {
                     let world_pos = Vec3::new(x as f32, y as f32, z as f32);
-                    let Some(chunk) = self.get_chunk(&ChunkPos::from_world_pos(&world_pos)) else {
+                    let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+                    let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+                    let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
-                    let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+                    //println!("cell pos: {}, {}, {}", cell_pos.x, cell_pos.y, cell_pos.z);
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+                    if !triangles.is_empty() {
+                        //println!("len: {}", triangles.len());
+                    }
                     for triangle in triangles {
+                        let w_triangle = [
+                            World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
+                            World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
+                            World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
+                        ];
                         if let Some(coll) =
-                            capsule_triangle_instesects(center_a, center_b, radius, triangle)
+                            capsule_triangle_instesects(center_a, center_b, radius, w_triangle)
                         {
                             collisions.push(coll);
                         };
@@ -302,8 +312,7 @@ impl World {
 
     pub fn resolve_collision(&self, player: &mut Player, collisions: &[Collision]) {
         for coll in collisions {
-            if coll.normal.dot(Vec3::Y) > 0.7 {
-                player.on_ground = true;
+            if coll.normal.dot(Vec3::Y) > 0.5 {
                 if player.velocity.y < 0.0 {
                     player.velocity.y = 0.0;
                 }
@@ -312,20 +321,26 @@ impl World {
             player.pos += coll.normal * coll.penetration;
             let vn = player.velocity.dot(coll.normal);
             if vn < 0.0 {
-                player.velocity -= coll.normal * vn;
+                player.velocity = Vec3::ZERO;
             }
         }
     }
 
     pub fn update_player_state(&self, player: &mut Player, dt: f32) {
-        player.on_ground = self.check_player_ground(player);
+        println!(
+            "pos: {:?}, vel: {:?}, grounded: {}",
+            player.pos, player.velocity, player.on_ground
+        );
         let collisions = self.check_player_collision(player);
         if !collisions.is_empty() {
+            println!("COLLISION DETECTED");
             self.resolve_collision(player, &collisions);
         }
-
+        player.on_ground = self.check_player_ground(player);
         if !player.on_ground {
             player.velocity.y -= GRAVITY * dt;
+        } else {
+            player.velocity.y = 0.0;
         }
         player.pos += player.velocity * dt;
         player.mv_camera();
@@ -340,34 +355,56 @@ impl World {
         };
 
         let pos = player.pos;
-        let mut triangles = Vec::new();
+        let mut triangles_total = Vec::new();
         for y in (pos.y as i32 - 1)..pos.y as i32 + 1 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
-            let Some(chunk) = self.get_chunk(&ChunkPos::from_world_pos(&world_pos)) else {
+            let cell_pos = LocalPos::from_world_pos(&world_pos, false);
+            let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+            let Some(chunk) = self.get_chunk(&chunk_pos) else {
                 continue;
             };
-            let cell_pos = LocalPos::from_world_pos(&world_pos, false);
-            triangles.extend(Chunk::get_density_triangles(
-                &cell_pos,
-                &chunk.density_points,
-            ));
+
+            let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+            for triangle in triangles {
+                let w_triangle = [
+                    World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
+                    World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
+                    World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
+                ];
+                triangles_total.push(w_triangle);
+            }
         }
-        if triangles.is_empty() {
-            println!("Not found triangles");
+        if triangles_total.is_empty() {
             return false;
         };
-        println!("Found something: {}", triangles.len());
-        for triangle in triangles {
+        for triangle in triangles_total {
             let (t0, t1, t2) = (triangle[0], triangle[1], triangle[2]);
             let normal = (t1 - t0).cross(t2 - t0).normalize();
             let (_, distance) = closest_polygon_point(center_a, &triangle, normal);
-            if distance >= *radius
-                && distance <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) > 0.7
+            if distance.sqrt() >= *radius
+                && distance.sqrt() <= radius + GROUND_CHECK_RAD
+                && normal.dot(Vec3::Y) > 0.6
             {
                 return true;
             }
         }
         false
+    }
+
+    pub fn local_float_to_world_pos(
+        local_pos: &Vec3,
+        chunk_pos: &ChunkPos,
+        is_density: bool,
+    ) -> Vec3 {
+        let (max_y, max_x_z) = if is_density {
+            (DENSITY_Y, DENSITY_X_Z)
+        } else {
+            (CHUNK_Y, CHUNK_X_Z)
+        };
+        Vec3::new(
+            local_pos.x + (chunk_pos.x * max_x_z as i32) as f32,
+            local_pos.y + (chunk_pos.y * max_y as i32) as f32,
+            local_pos.z + (chunk_pos.z * max_x_z as i32) as f32,
+        )
     }
 }

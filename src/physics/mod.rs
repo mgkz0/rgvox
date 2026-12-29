@@ -1,3 +1,3 @@
 pub mod collision;
 
-pub const GRAVITY: f32 = 2.0;
+pub const GRAVITY: f32 = 9.81;

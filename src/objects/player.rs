@@ -21,7 +21,7 @@ pub enum ViewMode {
 
 const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
 
-pub const DEFAULT_PLAYER_SPEED: f32 = 1.0;
+pub const DEFAULT_PLAYER_SPEED: f32 = 0.5;
 pub const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
 pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 3.0;
 

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use glam::Vec3;
+use rand::RngExt;
 
 use crate::objects::block::{Block, BlockMeta};
 use crate::objects::mesh::{Mesh, V};
@@ -79,9 +80,9 @@ impl Chunk {
         for (addr, d) in density_points.iter_mut().enumerate() {
             let loc_pos = LocalPos::from_addr(addr, true);
             let world_y = y * DENSITY_Y as i32 + loc_pos.y as i32;
-            let val = Self::generate_density(world_y, surface_y);
+            //let val = Self::generate_density(world_y, surface_y);
 
-            //let val = Self::generate_density(world_y, rand::rng().random_range(10..=11));
+            let val = Self::generate_density(world_y, rand::rng().random_range(10..=11));
             *d = val;
         }
         chunk.mesh = Self::build_chunk_mesh(density_points, density_cells);

@@ -3,7 +3,11 @@ pub mod marching_cube_tables;
 pub mod threads;
 pub mod worldgen;
 
-use std::{array, collections::HashMap, sync::Arc};
+use std::{
+    array,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use glam::{IVec3, Vec3};
 use noise::Perlin;
@@ -47,7 +51,7 @@ const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
 // RAYCAST
 const RAYCAST_STEP: f32 = 0.25;
-const MAX_RAYCAST_DIST: f32 = 3.0;
+const MAX_RAYCAST_DIST: f32 = 10.0;
 const DENSITY_MINE_RADIUS: i32 = 1;
 
 #[derive(Clone, Copy)]
@@ -425,6 +429,7 @@ impl World {
 
     pub fn raycast(&self, player: &Player) -> Option<SolidObject> {
         let (origin, dir) = player.rayview();
+        println!("{}, {}", origin, dir);
         let mut dist = 0.0;
         while dist <= MAX_RAYCAST_DIST {
             let pos = origin + dir * dist;
@@ -448,33 +453,62 @@ impl World {
     }
 
     pub fn mine_density(&mut self, pos: Vec3) {
-        let chunk_pos = ChunkPos::from_world_pos(&pos);
-        let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
+        println!("MINE");
+        let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
+
+        let center_chunk_pos = ChunkPos::from_world_pos(&pos);
+        let Some(chunk) = self.get_chunk(&center_chunk_pos) else {
             return;
         };
         let local_pos = LocalPos::from_world_pos(&pos, true);
-        let density_points = Arc::make_mut(&mut chunk.density_points);
-        density_points[local_pos.addr()] = -127;
+        if chunk.density_points[local_pos.addr()] >= 0 {
+            rebuild_mesh_chunks.insert(center_chunk_pos, Vec::from([local_pos]));
+        };
+
         let r = DENSITY_MINE_RADIUS;
         for x in -r..=r {
             for y in -r..=r {
                 for z in -r..=r {
-                    let n_pos = Vec3::new(x as f32, y as f32, z as f32);
+                    let n_pos = pos + Vec3::new(x as f32, y as f32, z as f32);
                     if n_pos.length() > r as f32 {
                         continue;
                     };
                     let n_chunk_pos = ChunkPos::from_world_pos(&n_pos);
-                    let Some(chunk) = self.get_mut_chunk(&n_chunk_pos) else {
-                        return;
+                    let Some(n_chunk) = self.get_chunk(&n_chunk_pos) else {
+                        continue;
                     };
-                    let density_points = Arc::make_mut(&mut chunk.density_points);
                     let n_local_pos = LocalPos::from_world_pos(&n_pos, true);
-                    let addr = n_local_pos.addr();
-                    if density_points[addr] >= 0 {
-                        density_points[addr] = -127;
+                    if n_chunk.density_points[n_local_pos.addr()] >= 0 {
+                        if rebuild_mesh_chunks.contains_key(&n_chunk_pos) {
+                            let poses = rebuild_mesh_chunks.get_mut(&n_chunk_pos).unwrap();
+                            poses.push(n_local_pos);
+                        } else {
+                            rebuild_mesh_chunks.insert(n_chunk_pos, Vec::from([n_local_pos]));
+                        }
                     }
                 }
             }
+        }
+
+        let mut tasks = Vec::new();
+        for (chunk_pos, local_poses) in rebuild_mesh_chunks {
+            let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
+                return;
+            };
+            let points = Arc::make_mut(&mut chunk.density_points);
+            for p in local_poses {
+                points[p.addr()] = -127;
+            }
+            tasks.push(ChunkTask::BuildMesh {
+                pos: chunk_pos,
+                density_points: Arc::clone(&chunk.density_points),
+                density_cells: Arc::clone(&chunk.density_cells),
+                revision: chunk.revision,
+            })
+        }
+
+        for t in tasks {
+            self.thread_pool.push(t);
         }
     }
 
@@ -483,6 +517,7 @@ impl World {
         let Some(solid_object) = self.raycast(player) else {
             return;
         };
+
         match solid_object {
             SolidObject::DensityPoint(pos) => {
                 if is_primary {

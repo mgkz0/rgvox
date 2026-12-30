@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{EulerRot, Quat, Vec3};
 
 use crate::objects::{GO, ObjectId, camera::Camera, mesh::Mesh};
 use crate::physics::collision::Collider;
@@ -159,6 +159,12 @@ impl Player {
     }
 
     pub fn rayview(&self) -> (Vec3, Vec3) {
-        (self.camera.pos, (self.camera.rot * Vec3::Z).normalize())
+        let rot = Quat::from_euler(
+            EulerRot::YXZ,
+            self.camera.rot.y,
+            self.camera.rot.x,
+            self.camera.rot.z,
+        );
+        (self.camera.pos, (rot * Vec3::NEG_Z).normalize())
     }
 }

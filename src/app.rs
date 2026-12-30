@@ -243,6 +243,8 @@ impl App {
         if button == MouseButton::Left {
             if !self.is_mouse_captured {
                 self.set_cursor_grab(true);
+            } else {
+                self.world.object_interact(&self.player, true);
             }
         }
     }

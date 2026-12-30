@@ -3,7 +3,11 @@ pub mod marching_cube_tables;
 pub mod threads;
 pub mod worldgen;
 
-use std::{array, collections::HashMap, sync::Arc};
+use std::{
+    array,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use glam::{IVec3, Vec3};
 use noise::Perlin;
@@ -45,10 +49,21 @@ pub const COLLIDER_CHECK_RAD: i32 = 2;
 pub const GROUND_CHECK_RAD: f32 = 0.1;
 const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
+// RAYCAST
+const RAYCAST_STEP: f32 = 0.25;
+const MAX_RAYCAST_DIST: f32 = 3.0;
+const DENSITY_MINE_RADIUS: i32 = 1;
+
 #[derive(Clone, Copy)]
 pub enum WorldType {
     Classic,
     Flat(i32),
+}
+
+#[derive(Clone, Copy)]
+pub enum SolidObject {
+    Block(Vec3),
+    DensityPoint(Vec3),
 }
 
 pub struct World {
@@ -233,12 +248,14 @@ impl World {
     }
 
     pub fn update(&mut self, player: &mut Player, dt: f32) {
+        let pos = player.pos;
+        //println!("x: {:.2}, y: {:.2}, z: {:.2}", pos.x, pos.y, pos.z);
         self.handle_threads_chunk_task_results();
 
         self.update_player_state(player, dt);
 
-        let chunk_pos = ChunkPos::from_world_pos(&player.pos);
-        let local_pos = LocalPos::from_world_pos(&player.pos, false);
+        let chunk_pos = ChunkPos::from_world_pos(&pos);
+        let local_pos = LocalPos::from_world_pos(&pos, false);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
 
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
@@ -337,6 +354,7 @@ impl World {
         } else {
             player.velocity.y -= GRAVITY * dt;
         }
+        player.mv_camera();
 
         let collisions = self.check_player_collision(player);
 
@@ -387,7 +405,7 @@ impl World {
 
             if distance.sqrt() >= *radius - GROUND_PEN_TOLERANCE
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) >= 0.3
+                && normal.dot(Vec3::Y) >= 0.7
             {
                 return true;
             }
@@ -410,5 +428,108 @@ impl World {
             local_pos.y + (chunk_pos.y * max_y as i32) as f32,
             local_pos.z + (chunk_pos.z * max_x_z as i32) as f32,
         )
+    }
+
+    pub fn raycast(&self, player: &mut Player) -> Option<SolidObject> {
+        player.mv_camera();
+        let (origin, dir) = player.rayview();
+        let mut dist = 0.0;
+        while dist <= MAX_RAYCAST_DIST {
+            let pos = origin + dir * dist;
+            let chunk_pos = ChunkPos::from_world_pos(&pos);
+            let Some(chunk) = self.get_chunk(&chunk_pos) else {
+                return None;
+            };
+            let local_pos_block = LocalPos::from_world_pos(&pos, false);
+            if chunk.blocks[local_pos_block.addr()] != 0 {
+                return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
+            };
+            let local_pos_density = LocalPos::from_world_pos(&pos, true);
+            if chunk.density_points[local_pos_density.addr()] >= 0 {
+                return Some(SolidObject::DensityPoint(
+                    local_pos_density.to_world_pos(&chunk_pos),
+                ));
+            };
+
+            dist += RAYCAST_STEP
+        }
+        None
+    }
+
+    pub fn mine_density(&mut self, pos: Vec3) {
+        let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
+
+        let center_chunk_pos = ChunkPos::from_world_pos(&pos);
+        let Some(chunk) = self.get_chunk(&center_chunk_pos) else {
+            return;
+        };
+        let local_pos = LocalPos::from_world_pos(&pos, true);
+        if chunk.density_points[local_pos.addr()] >= 0 {
+            rebuild_mesh_chunks.insert(center_chunk_pos, Vec::from([local_pos]));
+        };
+
+        let r = DENSITY_MINE_RADIUS;
+        for x in -r..=r {
+            for y in -r..=r {
+                for z in -r..=r {
+                    let n_pos = pos + Vec3::new(x as f32, y as f32, z as f32);
+                    if n_pos.length() > r as f32 {
+                        continue;
+                    };
+                    let n_chunk_pos = ChunkPos::from_world_pos(&n_pos);
+                    let Some(n_chunk) = self.get_chunk(&n_chunk_pos) else {
+                        continue;
+                    };
+                    let n_local_pos = LocalPos::from_world_pos(&n_pos, true);
+                    if n_chunk.density_points[n_local_pos.addr()] >= 0 {
+                        if rebuild_mesh_chunks.contains_key(&n_chunk_pos) {
+                            let poses = rebuild_mesh_chunks.get_mut(&n_chunk_pos).unwrap();
+                            poses.push(n_local_pos);
+                        } else {
+                            rebuild_mesh_chunks.insert(n_chunk_pos, Vec::from([n_local_pos]));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut tasks = Vec::new();
+        for (chunk_pos, local_poses) in rebuild_mesh_chunks.iter_mut() {
+            let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
+                return;
+            };
+            let points = Arc::make_mut(&mut chunk.density_points);
+            for p in local_poses {
+                let mut val = points[p.addr()] as i32;
+                val -= 32;
+                points[p.addr()] = val.clamp(-127, 127) as i8;
+            }
+            tasks.push(ChunkTask::BuildMesh {
+                pos: *chunk_pos,
+                density_points: Arc::clone(&chunk.density_points),
+                density_cells: Arc::clone(&chunk.density_cells),
+                revision: chunk.revision,
+            })
+        }
+
+        for t in tasks {
+            self.thread_pool.push(t);
+        }
+    }
+
+    pub fn object_interact(&mut self, player: &mut Player, is_primary: bool) {
+        // TODO - add destroy action for block, & secondary place actions for bloks & density
+        let Some(solid_object) = self.raycast(player) else {
+            return;
+        };
+
+        match solid_object {
+            SolidObject::DensityPoint(pos) => {
+                if is_primary {
+                    self.mine_density(pos);
+                };
+            }
+            SolidObject::Block(_) => {}
+        };
     }
 }

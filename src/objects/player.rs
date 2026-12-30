@@ -19,8 +19,7 @@ pub enum ViewMode {
     ThirdPerson,
 }
 
-const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
-
+pub const THIRDP_VIEW_Y_SCALE: f32 = 1.5;
 pub const DEFAULT_PLAYER_SPEED: f32 = 0.5;
 pub const DEFAULT_PLAYER_ROT: Vec3 = Vec3::new(0.0, 0.0_f32.to_radians(), 0.0);
 pub const DEFAULT_PLAYER_RUN_MODIF: f32 = 1.5;
@@ -70,11 +69,10 @@ impl Player {
     }
 
     pub fn forward(&self) -> Vec3 {
-        let (sin_y, cos_y) = self.rot.y.sin_cos();
-        let (sin_x, cos_x) = self.rot.x.sin_cos();
-        Vec3::new(sin_y * cos_x, sin_x, cos_y * cos_x).normalize()
+        let mut forward = self.camera.forward();
+        forward.y = 0.0;
+        forward.normalize()
     }
-
     pub fn right(&self) -> Vec3 {
         Vec3::Y.cross(self.forward()).normalize()
     }
@@ -157,5 +155,9 @@ impl Player {
             None,
             ObjectId::Player(1),
         ) // TODO - later add Mesh to player, and make individual ids for different players.
+    }
+
+    pub fn rayview(&self) -> (Vec3, Vec3) {
+        (self.camera.pos, self.camera.forward())
     }
 }

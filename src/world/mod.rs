@@ -45,10 +45,20 @@ pub const COLLIDER_CHECK_RAD: i32 = 2;
 pub const GROUND_CHECK_RAD: f32 = 0.1;
 const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
+// RAYCAST
+const RAYCAST_STEP: f32 = 0.1;
+const MAX_RAYCAST_DIST: f32 = 3.0;
+
 #[derive(Clone, Copy)]
 pub enum WorldType {
     Classic,
     Flat(i32),
+}
+
+#[derive(Clone, Copy)]
+pub enum SolidObject {
+    Block(Vec3),
+    DensityPoint(Vec3),
 }
 
 pub struct World {
@@ -387,7 +397,7 @@ impl World {
 
             if distance.sqrt() >= *radius - GROUND_PEN_TOLERANCE
                 && distance.sqrt() <= radius + GROUND_CHECK_RAD
-                && normal.dot(Vec3::Y) >= 0.3
+                && normal.dot(Vec3::Y) >= 0.7
             {
                 return true;
             }
@@ -410,5 +420,29 @@ impl World {
             local_pos.y + (chunk_pos.y * max_y as i32) as f32,
             local_pos.z + (chunk_pos.z * max_x_z as i32) as f32,
         )
+    }
+
+    pub fn raycast(&self, player: &Player) -> Option<SolidObject> {
+        let (origin, dir) = player.rayview();
+        let mut dist = 0.0;
+        while dist <= MAX_RAYCAST_DIST {
+            let pos = origin + dir * dist;
+            let chunk_pos = ChunkPos::from_world_pos(&pos);
+            let Some(chunk) = self.get_chunk(&chunk_pos) else {
+                return None;
+            };
+            let local_pos_block = LocalPos::from_world_pos(&pos, false);
+            if chunk.blocks[local_pos_block.addr()] != 0 {
+                return Some(SolidObject::Block(pos));
+            };
+
+            let local_pos_density = LocalPos::from_world_pos(&pos, true);
+            if chunk.density_points[local_pos_density.addr()] >= 0 {
+                return Some(SolidObject::DensityPoint(pos));
+            };
+
+            dist += RAYCAST_STEP
+        }
+        None
     }
 }

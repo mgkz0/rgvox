@@ -46,8 +46,9 @@ pub const GROUND_CHECK_RAD: f32 = 0.1;
 const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
 // RAYCAST
-const RAYCAST_STEP: f32 = 0.1;
+const RAYCAST_STEP: f32 = 0.25;
 const MAX_RAYCAST_DIST: f32 = 3.0;
+const DENSITY_MINE_RADIUS: i32 = 1;
 
 #[derive(Clone, Copy)]
 pub enum WorldType {
@@ -444,5 +445,51 @@ impl World {
             dist += RAYCAST_STEP
         }
         None
+    }
+
+    pub fn mine_density(&mut self, pos: Vec3) {
+        let chunk_pos = ChunkPos::from_world_pos(&pos);
+        let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
+            return;
+        };
+        let local_pos = LocalPos::from_world_pos(&pos, true);
+        let density_points = Arc::make_mut(&mut chunk.density_points);
+        density_points[local_pos.addr()] = -127;
+        let r = DENSITY_MINE_RADIUS;
+        for x in -r..=r {
+            for y in -r..=r {
+                for z in -r..=r {
+                    let n_pos = Vec3::new(x as f32, y as f32, z as f32);
+                    if n_pos.length() > r as f32 {
+                        continue;
+                    };
+                    let n_chunk_pos = ChunkPos::from_world_pos(&n_pos);
+                    let Some(chunk) = self.get_mut_chunk(&n_chunk_pos) else {
+                        return;
+                    };
+                    let density_points = Arc::make_mut(&mut chunk.density_points);
+                    let n_local_pos = LocalPos::from_world_pos(&n_pos, true);
+                    let addr = n_local_pos.addr();
+                    if density_points[addr] >= 0 {
+                        density_points[addr] = -127;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn object_interact(&mut self, player: &Player, is_primary: bool) {
+        // TODO - add destroy action for block, & secondary place actions for bloks & density
+        let Some(solid_object) = self.raycast(player) else {
+            return;
+        };
+        match solid_object {
+            SolidObject::DensityPoint(pos) => {
+                if is_primary {
+                    self.mine_density(pos);
+                };
+            }
+            SolidObject::Block(_) => {}
+        };
     }
 }

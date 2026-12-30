@@ -27,7 +27,7 @@ impl Camera {
     pub fn forward(&self) -> Vec3 {
         let (sin_y, cos_y) = self.rot.y.sin_cos();
         let (sin_x, cos_x) = self.rot.x.sin_cos();
-        Vec3::new(sin_y * cos_x, sin_x, cos_y * cos_x).normalize()
+        Vec3::new(sin_y * cos_x, sin_x, cos_y * cos_x)
     }
 
     pub fn right(&self) -> Vec3 {

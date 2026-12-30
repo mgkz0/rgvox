@@ -244,7 +244,7 @@ impl App {
             if !self.is_mouse_captured {
                 self.set_cursor_grab(true);
             } else {
-                self.world.object_interact(&self.player, true);
+                self.world.object_interact(&mut self.player, true);
             }
         }
     }

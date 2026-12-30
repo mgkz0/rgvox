@@ -98,7 +98,7 @@ impl LocalPos {
     }
 
     pub fn area(&self) -> usize {
-        (self.max_x_z * self.max_x_z) as usize
+        self.max_x_z as usize * self.max_x_z as usize
     }
 
     pub fn addr(&self) -> usize {

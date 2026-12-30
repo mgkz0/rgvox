@@ -51,7 +51,7 @@ const GROUND_PEN_TOLERANCE: f32 = 0.05;
 
 // RAYCAST
 const RAYCAST_STEP: f32 = 0.25;
-const MAX_RAYCAST_DIST: f32 = 10.0;
+const MAX_RAYCAST_DIST: f32 = 3.0;
 const DENSITY_MINE_RADIUS: i32 = 1;
 
 #[derive(Clone, Copy)]
@@ -248,12 +248,14 @@ impl World {
     }
 
     pub fn update(&mut self, player: &mut Player, dt: f32) {
+        let pos = player.pos;
+        //println!("x: {:.2}, y: {:.2}, z: {:.2}", pos.x, pos.y, pos.z);
         self.handle_threads_chunk_task_results();
 
         self.update_player_state(player, dt);
 
-        let chunk_pos = ChunkPos::from_world_pos(&player.pos);
-        let local_pos = LocalPos::from_world_pos(&player.pos, false);
+        let chunk_pos = ChunkPos::from_world_pos(&pos);
+        let local_pos = LocalPos::from_world_pos(&pos, false);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
 
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
@@ -352,6 +354,7 @@ impl World {
         } else {
             player.velocity.y -= GRAVITY * dt;
         }
+        player.mv_camera();
 
         let collisions = self.check_player_collision(player);
 
@@ -427,9 +430,9 @@ impl World {
         )
     }
 
-    pub fn raycast(&self, player: &Player) -> Option<SolidObject> {
+    pub fn raycast(&self, player: &mut Player) -> Option<SolidObject> {
+        player.mv_camera();
         let (origin, dir) = player.rayview();
-        println!("{}, {}", origin, dir);
         let mut dist = 0.0;
         while dist <= MAX_RAYCAST_DIST {
             let pos = origin + dir * dist;
@@ -439,12 +442,13 @@ impl World {
             };
             let local_pos_block = LocalPos::from_world_pos(&pos, false);
             if chunk.blocks[local_pos_block.addr()] != 0 {
-                return Some(SolidObject::Block(pos));
+                return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
             };
-
             let local_pos_density = LocalPos::from_world_pos(&pos, true);
             if chunk.density_points[local_pos_density.addr()] >= 0 {
-                return Some(SolidObject::DensityPoint(pos));
+                return Some(SolidObject::DensityPoint(
+                    local_pos_density.to_world_pos(&chunk_pos),
+                ));
             };
 
             dist += RAYCAST_STEP
@@ -453,7 +457,6 @@ impl World {
     }
 
     pub fn mine_density(&mut self, pos: Vec3) {
-        println!("MINE");
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
 
         let center_chunk_pos = ChunkPos::from_world_pos(&pos);
@@ -491,16 +494,18 @@ impl World {
         }
 
         let mut tasks = Vec::new();
-        for (chunk_pos, local_poses) in rebuild_mesh_chunks {
+        for (chunk_pos, local_poses) in rebuild_mesh_chunks.iter_mut() {
             let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
                 return;
             };
             let points = Arc::make_mut(&mut chunk.density_points);
             for p in local_poses {
-                points[p.addr()] = -127;
+                let mut val = points[p.addr()] as i32;
+                val -= 32;
+                points[p.addr()] = val.clamp(-127, 127) as i8;
             }
             tasks.push(ChunkTask::BuildMesh {
-                pos: chunk_pos,
+                pos: *chunk_pos,
                 density_points: Arc::clone(&chunk.density_points),
                 density_cells: Arc::clone(&chunk.density_cells),
                 revision: chunk.revision,
@@ -512,7 +517,7 @@ impl World {
         }
     }
 
-    pub fn object_interact(&mut self, player: &Player, is_primary: bool) {
+    pub fn object_interact(&mut self, player: &mut Player, is_primary: bool) {
         // TODO - add destroy action for block, & secondary place actions for bloks & density
         let Some(solid_object) = self.raycast(player) else {
             return;

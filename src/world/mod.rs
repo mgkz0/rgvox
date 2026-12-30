@@ -456,16 +456,18 @@ impl World {
         None
     }
 
+    pub fn get_density_point_chunk_poses(&self, pos: Vec3) -> Vec<ChunkPos> {}
+
     pub fn mine_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
 
-        let center_chunk_pos = ChunkPos::from_world_pos(&pos);
-        let Some(chunk) = self.get_chunk(&center_chunk_pos) else {
+        let center_c_pos = ChunkPos::from_world_pos(&pos);
+        let Some(chunk) = self.get_chunk(&center_c_pos) else {
             return;
         };
         let local_pos = LocalPos::from_world_pos(&pos, true);
         if chunk.density_points[local_pos.addr()] >= 0 {
-            rebuild_mesh_chunks.insert(center_chunk_pos, Vec::from([local_pos]));
+            rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
         };
 
         let r = DENSITY_MINE_RADIUS;
@@ -531,5 +533,50 @@ impl World {
             }
             SolidObject::Block(_) => {}
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec3;
+
+    use crate::{
+        objects::player::{
+            DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, Player, ViewMode,
+        },
+        physics::collision::Collider,
+        world::{World, WorldType},
+    };
+
+    fn get_test_world() -> World {
+        let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
+        World::new(2, 5, spawn_pos, 1234, WorldType::Classic)
+    }
+
+    fn get_test_player() -> Player {
+        let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
+        Player::new(
+            spawn_pos,
+            DEFAULT_PLAYER_ROT,
+            1.8,
+            DEFAULT_PLAYER_SPEED * 10.0,
+            DEFAULT_PLAYER_RUN_MODIF,
+            Collider::Capsule {
+                center_a: Vec3::Y * 0.35,
+                center_b: Vec3::Y * (1.8 - 0.35),
+                radius: 0.35,
+            },
+            ViewMode::FirstPerson,
+        )
+    }
+
+    #[test]
+    fn test_get_density_point_chunk_poses() {
+        let mut world = get_test_world();
+        let player = &mut get_test_player();
+        world.update(player, 0.5);
+
+        let pos = Vec3::new(16.0, 50.0, 10.0);
+        let c_poses = world.get_density_point_chunk_poses(pos);
     }
 }

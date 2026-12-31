@@ -257,7 +257,6 @@ impl World {
         let chunk_pos = ChunkPos::from_world_pos(&pos);
         let local_pos = LocalPos::from_world_pos(&pos, false);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
-
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
         if self.prev_pos.is_none() {
             self.update_render_chunks(&chunk_pos, is_lazy);
@@ -444,7 +443,7 @@ impl World {
             if chunk.blocks[local_pos_block.addr()] != 0 {
                 return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
             };
-            let local_pos_density = LocalPos::from_world_pos(&pos, true);
+            let local_pos_density = LocalPos::from_world_chunk_pos(&pos, &chunk_pos, true);
             if chunk.density_points[local_pos_density.addr()] >= 0 {
                 return Some(SolidObject::DensityPoint(
                     local_pos_density.to_world_pos(&chunk_pos),
@@ -456,19 +455,46 @@ impl World {
         None
     }
 
-    pub fn get_density_point_chunk_poses(&self, pos: Vec3) -> Vec<ChunkPos> {}
+    pub fn get_density_point_chunk_poses(pos: Vec3) -> Vec<ChunkPos> {
+        let mut poses = Vec::new();
+
+        let p = ChunkPos::from_world_pos(&pos);
+        let mut xs = Vec::from([p.x]);
+        let mut ys = Vec::from([p.y]);
+        let mut zs = Vec::from([p.z]);
+        if pos.x.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
+            xs.push(p.x - 1);
+        }
+        if pos.y.rem_euclid(CHUNK_Y as f32) == 0.0 {
+            ys.push(p.y - 1);
+        }
+        if pos.z.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
+            zs.push(p.z - 1);
+        }
+
+        for x in xs {
+            for y in &ys {
+                for z in &zs {
+                    poses.push(ChunkPos::new(x, *y, *z));
+                }
+            }
+        }
+        poses
+    }
 
     pub fn mine_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
 
-        let center_c_pos = ChunkPos::from_world_pos(&pos);
-        let Some(chunk) = self.get_chunk(&center_c_pos) else {
-            return;
-        };
-        let local_pos = LocalPos::from_world_pos(&pos, true);
-        if chunk.density_points[local_pos.addr()] >= 0 {
-            rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
-        };
+        let center_c_poses = Self::get_density_point_chunk_poses(pos);
+        for center_c_pos in center_c_poses {
+            let Some(chunk) = self.get_chunk(&center_c_pos) else {
+                continue;
+            };
+            let local_pos = LocalPos::from_world_chunk_pos(&pos, &center_c_pos, true);
+            if chunk.density_points[local_pos.addr()] >= 0 {
+                rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
+            };
+        }
 
         let r = DENSITY_MINE_RADIUS;
         for x in -r..=r {
@@ -482,7 +508,7 @@ impl World {
                     let Some(n_chunk) = self.get_chunk(&n_chunk_pos) else {
                         continue;
                     };
-                    let n_local_pos = LocalPos::from_world_pos(&n_pos, true);
+                    let n_local_pos = LocalPos::from_world_chunk_pos(&n_pos, &n_chunk_pos, true);
                     if n_chunk.density_points[n_local_pos.addr()] >= 0 {
                         if rebuild_mesh_chunks.contains_key(&n_chunk_pos) {
                             let poses = rebuild_mesh_chunks.get_mut(&n_chunk_pos).unwrap();
@@ -538,6 +564,8 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    use std::{thread, time::Duration};
+
     use glam::Vec3;
 
     use crate::{
@@ -545,12 +573,15 @@ mod tests {
             DEFAULT_PLAYER_ROT, DEFAULT_PLAYER_RUN_MODIF, DEFAULT_PLAYER_SPEED, Player, ViewMode,
         },
         physics::collision::Collider,
-        world::{World, WorldType},
+        world::{
+            World, WorldType,
+            chunks::{Chunk, pos::ChunkPos},
+        },
     };
 
     fn get_test_world() -> World {
         let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
-        World::new(2, 5, spawn_pos, 1234, WorldType::Classic)
+        World::new(5, 2, spawn_pos, 1234, WorldType::Classic)
     }
 
     fn get_test_player() -> Player {
@@ -572,11 +603,24 @@ mod tests {
 
     #[test]
     fn test_get_density_point_chunk_poses() {
-        let mut world = get_test_world();
-        let player = &mut get_test_player();
-        world.update(player, 0.5);
-
-        let pos = Vec3::new(16.0, 50.0, 10.0);
-        let c_poses = world.get_density_point_chunk_poses(pos);
+        let predicts: Vec<(Vec3, usize)> = vec![
+            (Vec3::new(16.0, 50.0, 10.0), 2),
+            (Vec3::new(-16.0, 50.0, 10.0), 2),
+            (Vec3::new(16.0, 50.0, 16.0), 4),
+            (Vec3::new(-16.0, 50.0, 16.0), 4),
+            (Vec3::new(0.0, 50.0, 0.0), 4),
+            (Vec3::new(-128.0, 50.0, -64.0), 4),
+            (Vec3::new(16.0, 256.0, 16.0), 8),
+            (Vec3::new(0.0, 0.0, 0.0), 8),
+        ];
+        for (i, (pos, pred)) in predicts.iter().enumerate() {
+            let c_poses = World::get_density_point_chunk_poses(*pos);
+            assert!(
+                c_poses.len() == *pred,
+                "case #: {}, len: {}",
+                i,
+                c_poses.len()
+            );
+        }
     }
 }

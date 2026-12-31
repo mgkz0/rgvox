@@ -126,9 +126,18 @@ impl LocalPos {
         let (max_x_z, max_y) = Self::sizes(is_density);
         let chunk_pos = ChunkPos::from_world_pos(pos);
         let pos = pos.floor().as_ivec3();
-        let x = (pos.x - (chunk_pos.x * CHUNK_X_Z as i32)) as u32;
-        let z = (pos.z - (chunk_pos.z * CHUNK_X_Z as i32)) as u32;
-        let y = (pos.y - (chunk_pos.y * CHUNK_Y as i32)) as u32;
+        let x = (pos.x as i32 - chunk_pos.x * CHUNK_X_Z as i32) as u32;
+        let z = (pos.z as i32 - chunk_pos.z * CHUNK_X_Z as i32) as u32;
+        let y = (pos.y as i32 - chunk_pos.y * CHUNK_Y as i32) as u32;
+        Self::new(x, y, z, max_x_z, max_y)
+    }
+
+    pub fn from_world_chunk_pos(pos: &Vec3, chunk_pos: &ChunkPos, is_density: bool) -> Self {
+        let (max_x_z, max_y) = Self::sizes(is_density);
+        let pos = pos.floor().as_ivec3();
+        let x = (pos.x as i32 - chunk_pos.x * CHUNK_X_Z as i32) as u32;
+        let z = (pos.z as i32 - chunk_pos.z * CHUNK_X_Z as i32) as u32;
+        let y = (pos.y as i32 - chunk_pos.y * CHUNK_Y as i32) as u32;
         Self::new(x, y, z, max_x_z, max_y)
     }
 

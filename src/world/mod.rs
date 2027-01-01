@@ -128,13 +128,13 @@ impl World {
         };
         chunk.set_block(&block_pos, block);
 
-        let density_points = Arc::clone(&chunk.density_points);
-        let density_cells = Arc::clone(&chunk.density_cells);
+        let density = Arc::clone(&chunk.density);
+        let density_materials = Arc::clone(&chunk.density_materials);
         let revision = chunk.revision;
         self.thread_pool.push(ChunkTask::BuildMesh {
             pos: chunk_pos,
-            density_points,
-            density_cells,
+            density,
+            density_materials,
             revision,
         })
     }
@@ -145,8 +145,8 @@ impl World {
                 if chunk.is_dirty {
                     self.thread_pool.push(ChunkTask::BuildMesh {
                         pos,
-                        density_points: Arc::clone(&chunk.density_points),
-                        density_cells: Arc::clone(&chunk.density_cells),
+                        density: Arc::clone(&chunk.density),
+                        density_materials: Arc::clone(&chunk.density_materials),
                         revision: chunk.revision,
                     })
                 } else {
@@ -237,6 +237,7 @@ impl World {
                     if chunk.revision < revision {
                         chunk.revision = revision;
                         chunk.mesh = mesh;
+                        chunk.is_dirty = false;
                     }
                 }
                 ChunkTaskRes::Generation { pos, chunk } => {
@@ -316,7 +317,7 @@ impl World {
                     let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
-                    let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+                    let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density);
                     for triangle in triangles {
                         if let Some(coll) = capsule_triangle_instesects(
                             center_a,
@@ -382,7 +383,7 @@ impl World {
                 continue;
             };
 
-            let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
+            let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density);
             for triangle in triangles {
                 triangles_total.push(triangle_local_to_world(&triangle, &chunk_pos));
             }
@@ -420,7 +421,7 @@ impl World {
                 return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
             };
             let local_pos_density = LocalPos::from_world_pos(&pos, &chunk_pos);
-            if chunk.density_points[local_pos_density.density_addr()] >= 0 {
+            if chunk.density[local_pos_density.density_addr()] >= 0 {
                 return Some(SolidObject::DensityPoint(
                     local_pos_density.to_world_pos(&chunk_pos),
                 ));
@@ -464,7 +465,7 @@ impl World {
             let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
                 continue;
             };
-            let points = Arc::make_mut(&mut chunk.density_points);
+            let points = Arc::make_mut(&mut chunk.density);
             for p in local_poses {
                 let addr = p.density_addr();
                 if points[addr] >= 0 {
@@ -473,12 +474,13 @@ impl World {
                     points[addr] = val.clamp(-127, 127) as i8;
                 }
             }
+            chunk.is_dirty = true;
             tasks.push(ChunkTask::BuildMesh {
                 pos: *chunk_pos,
-                density_points: Arc::clone(&chunk.density_points),
-                density_cells: Arc::clone(&chunk.density_cells),
+                density: Arc::clone(&chunk.density),
+                density_materials: Arc::clone(&chunk.density_materials),
                 revision: chunk.revision,
-            })
+            });
         }
 
         for t in tasks {

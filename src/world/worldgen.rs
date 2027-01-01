@@ -17,15 +17,15 @@ pub fn generate_density(world_y: f32, surface_y: f32) -> i8 {
 
 pub fn flat_chunk(y: i32, surface_y: i32) -> Chunk {
     let mut chunk = Chunk::new();
-    let density_cells = Arc::make_mut(&mut chunk.density_cells);
-    let density_points = Arc::make_mut(&mut chunk.density_points);
-    for (addr, d) in density_points.iter_mut().enumerate() {
+    let density_materials = Arc::make_mut(&mut chunk.density_materials);
+    let density = Arc::make_mut(&mut chunk.density);
+    for (addr, d) in density.iter_mut().enumerate() {
         let loc_pos = LocalPos::from_density_addr(addr);
         let world_y = y as f32 * DENSITY_Y as f32 + loc_pos.y as f32;
         let val = generate_density(world_y, surface_y as f32);
         *d = val;
     }
-    chunk.mesh = Chunk::build_chunk_mesh(density_points, density_cells);
+    chunk.mesh = Chunk::build_chunk_mesh(density, density_materials);
     chunk
 }
 
@@ -43,16 +43,16 @@ pub fn get_height(n: &Perlin, pos: &Vec3) -> f32 {
 
 pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
     let mut chunk = Chunk::new();
-    let density_points = Arc::make_mut(&mut chunk.density_points);
-    let density_cells = Arc::make_mut(&mut chunk.density_cells);
-    for (addr, point) in density_points.iter_mut().enumerate() {
+    let density = Arc::make_mut(&mut chunk.density);
+    let density_materials = Arc::make_mut(&mut chunk.density_materials);
+    for (addr, point) in density.iter_mut().enumerate() {
         let pos = LocalPos::from_density_addr(addr);
         let w_pos = pos.to_world_pos(chunk_pos);
         let height = get_height(n, &w_pos);
         let density = generate_density(w_pos.y, height as f32);
         *point = density;
         if (pos.x as u32) < CHUNK_X_Z && (pos.y as u32) < CHUNK_Y && (pos.z as u32) < CHUNK_X_Z {
-            density_cells[pos.block_addr()] = if w_pos.y >= height - 2.5 {
+            density_materials[pos.density_addr()] = if w_pos.y >= height - 2.5 {
                 0
             } else if w_pos.y >= height - 5.5 {
                 1
@@ -61,6 +61,6 @@ pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
             };
         };
     }
-    chunk.mesh = Chunk::build_chunk_mesh(density_points, density_cells);
+    chunk.mesh = Chunk::build_chunk_mesh(density, density_materials);
     chunk
 }

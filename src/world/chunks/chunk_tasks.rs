@@ -8,8 +8,8 @@ use crate::world::*;
 pub enum ChunkTask {
     BuildMesh {
         pos: ChunkPos,
-        density_points: Arc<[i8; DENSITY_SIZE]>,
-        density_cells: Arc<[u16; CHUNK_SIZE]>,
+        density: Arc<[i8; DENSITY_SIZE]>,
+        density_materials: Arc<[u16; DENSITY_SIZE]>,
         revision: u64,
     },
     Generation {
@@ -25,11 +25,11 @@ impl ChunkTask {
         match self {
             Self::BuildMesh {
                 pos,
-                density_points,
-                density_cells,
+                density,
+                density_materials,
                 revision,
             } => {
-                let mesh = Chunk::build_chunk_mesh(&density_points, &density_cells);
+                let mesh = Chunk::build_chunk_mesh(&density, &density_materials);
                 ChunkTaskRes::BuildMesh {
                     pos,
                     mesh,

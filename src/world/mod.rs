@@ -237,6 +237,7 @@ impl World {
                     if chunk.revision < revision {
                         chunk.revision = revision;
                         chunk.mesh = mesh;
+                        chunk.is_dirty = false;
                     }
                 }
                 ChunkTaskRes::Generation { pos, chunk } => {
@@ -473,12 +474,13 @@ impl World {
                     points[addr] = val.clamp(-127, 127) as i8;
                 }
             }
+            chunk.is_dirty = true;
             tasks.push(ChunkTask::BuildMesh {
                 pos: *chunk_pos,
                 density: Arc::clone(&chunk.density),
                 density_materials: Arc::clone(&chunk.density_materials),
                 revision: chunk.revision,
-            })
+            });
         }
 
         for t in tasks {

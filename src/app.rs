@@ -188,6 +188,9 @@ impl App {
                         self.set_cursor_grab(false);
                     }
                 }
+                KeyCode::KeyT => self
+                    .world
+                    .teleport_player(&mut self.player, self.world.spawn_pos),
                 _ => return,
             }
         } else {

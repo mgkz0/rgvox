@@ -504,6 +504,11 @@ impl World {
         };
     }
 
+    pub fn teleport_player(&self, player: &mut Player, pos: Vec3) {
+        player.pos = pos;
+        player.velocity = Vec3::ZERO;
+    }
+
     pub fn place_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
         let center_c_poses = get_density_point_chunk_poses(pos);

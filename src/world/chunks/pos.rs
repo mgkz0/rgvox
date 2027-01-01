@@ -94,6 +94,17 @@ pub struct LocalPos {
 
 impl LocalPos {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
+        assert!(
+            x >= 0.0 && y >= 0.0 && z >= 0.0,
+            "One of LocalPos values less than zero"
+        );
+        assert!(
+            x <= CHUNK_X_Z as f32 && y <= CHUNK_Y as f32 && z <= CHUNK_X_Z as f32,
+            "LocalPos out of chunk bounds: x={}, y={}, z={}",
+            x,
+            y,
+            z
+        );
         Self { x, y, z }
     }
 
@@ -120,6 +131,7 @@ impl LocalPos {
     pub fn from_density_addr(addr: usize) -> Self {
         Self::from_addr(addr, DENSITY_X_Z)
     }
+
     pub fn from_block_addr(addr: usize) -> Self {
         Self::from_addr(addr, CHUNK_X_Z)
     }
@@ -162,11 +174,41 @@ impl LocalPos {
     }
 }
 
+pub fn get_density_point_chunk_poses(pos: Vec3) -> Vec<ChunkPos> {
+    let mut poses = Vec::new();
+
+    let p = ChunkPos::from_world_pos(&pos);
+    let mut xs = Vec::from([p.x]);
+    let mut ys = Vec::from([p.y]);
+    let mut zs = Vec::from([p.z]);
+    if pos.x.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
+        xs.push(p.x - 1);
+    }
+    if pos.y.rem_euclid(CHUNK_Y as f32) == 0.0 {
+        ys.push(p.y - 1);
+    }
+    if pos.z.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
+        zs.push(p.z - 1);
+    }
+
+    for x in xs {
+        for y in &ys {
+            for z in &zs {
+                poses.push(ChunkPos::new(x, *y, *z));
+            }
+        }
+    }
+    poses
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Vec3;
 
-    use crate::world::chunks::pos::{ChunkPos, LocalPos};
+    use crate::world::{
+        DENSITY_X_Z, DENSITY_Y,
+        chunks::pos::{ChunkPos, LocalPos, get_density_point_chunk_poses},
+    };
     // (world_pos, chunk_pos, local_pos)
     fn get_test_poses() -> [(Vec3, ChunkPos, LocalPos); 4] {
         [
@@ -214,5 +256,55 @@ mod tests {
                 l_pos.z
             );
         }
+    }
+
+    #[test]
+    fn test_get_density_point_chunk_poses() {
+        let predicts: Vec<(Vec3, usize)> = vec![
+            (Vec3::new(16.0, 50.0, 10.0), 2),
+            (Vec3::new(-16.0, 50.0, 10.0), 2),
+            (Vec3::new(16.0, 50.0, 16.0), 4),
+            (Vec3::new(-16.0, 50.0, 16.0), 4),
+            (Vec3::new(0.0, 50.0, 0.0), 4),
+            (Vec3::new(-128.0, 50.0, -64.0), 4),
+            (Vec3::new(16.0, 256.0, 16.0), 8),
+            (Vec3::new(0.0, 0.0, 0.0), 8),
+        ];
+        for (i, (pos, pred)) in predicts.iter().enumerate() {
+            let c_poses = get_density_point_chunk_poses(*pos);
+            assert!(
+                c_poses.len() == *pred,
+                "case #: {}, len: {}",
+                i,
+                c_poses.len()
+            );
+        }
+    }
+
+    #[test]
+    fn local_pos_valid_coordinates() {
+        let valid_positions = [
+            LocalPos::new(0.0, 0.0, 0.0),
+            LocalPos::new(15.0, 256.0, 15.0),
+            LocalPos::new(4.0, 100.0, 12.0),
+            LocalPos::new(0.5, 100.5, 15.9),
+        ];
+
+        for pos in valid_positions {
+            assert!(
+                (0.0..DENSITY_X_Z as f32).contains(&pos.x)
+                    && (0.0..DENSITY_Y as f32).contains(&pos.y)
+                    && (0.0..DENSITY_X_Z as f32).contains(&pos.z)
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn local_pos_invalid_coordinates() {
+        LocalPos::new(16.4, 0.0, 0.0);
+        LocalPos::new(0.0, 256.0, 0.0);
+        LocalPos::new(0.0, 0.0, 16.0);
+        LocalPos::new(-1.0, 0.0, 0.0);
     }
 }

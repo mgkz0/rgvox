@@ -22,7 +22,7 @@ use crate::{
         chunks::{
             Chunk, Column,
             chunk_tasks::{ChunkTask, ChunkTaskRes},
-            pos::{ChunkPos, LocalPos, triangle_local_to_world},
+            pos::{ChunkPos, LocalPos, get_density_point_chunk_poses, triangle_local_to_world},
         },
         threads::ThreadPool,
     },
@@ -431,36 +431,9 @@ impl World {
         None
     }
 
-    pub fn get_density_point_chunk_poses(pos: Vec3) -> Vec<ChunkPos> {
-        let mut poses = Vec::new();
-
-        let p = ChunkPos::from_world_pos(&pos);
-        let mut xs = Vec::from([p.x]);
-        let mut ys = Vec::from([p.y]);
-        let mut zs = Vec::from([p.z]);
-        if pos.x.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
-            xs.push(p.x - 1);
-        }
-        if pos.y.rem_euclid(CHUNK_Y as f32) == 0.0 {
-            ys.push(p.y - 1);
-        }
-        if pos.z.rem_euclid(CHUNK_X_Z as f32) == 0.0 {
-            zs.push(p.z - 1);
-        }
-
-        for x in xs {
-            for y in &ys {
-                for z in &zs {
-                    poses.push(ChunkPos::new(x, *y, *z));
-                }
-            }
-        }
-        poses
-    }
-
     pub fn mine_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
-        let center_c_poses = Self::get_density_point_chunk_poses(pos);
+        let center_c_poses = get_density_point_chunk_poses(pos);
         for center_c_pos in center_c_poses {
             let local_pos = LocalPos::from_world_pos(&pos, &center_c_pos);
             rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
@@ -531,7 +504,7 @@ impl World {
 
     pub fn place_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
-        let center_c_poses = Self::get_density_point_chunk_poses(pos);
+        let center_c_poses = get_density_point_chunk_poses(pos);
     }
 }
 
@@ -548,7 +521,10 @@ mod tests {
         physics::collision::Collider,
         world::{
             World, WorldType,
-            chunks::{Chunk, pos::ChunkPos},
+            chunks::{
+                Chunk,
+                pos::{ChunkPos, get_density_point_chunk_poses},
+            },
         },
     };
 
@@ -572,28 +548,5 @@ mod tests {
             },
             ViewMode::FirstPerson,
         )
-    }
-
-    #[test]
-    fn test_get_density_point_chunk_poses() {
-        let predicts: Vec<(Vec3, usize)> = vec![
-            (Vec3::new(16.0, 50.0, 10.0), 2),
-            (Vec3::new(-16.0, 50.0, 10.0), 2),
-            (Vec3::new(16.0, 50.0, 16.0), 4),
-            (Vec3::new(-16.0, 50.0, 16.0), 4),
-            (Vec3::new(0.0, 50.0, 0.0), 4),
-            (Vec3::new(-128.0, 50.0, -64.0), 4),
-            (Vec3::new(16.0, 256.0, 16.0), 8),
-            (Vec3::new(0.0, 0.0, 0.0), 8),
-        ];
-        for (i, (pos, pred)) in predicts.iter().enumerate() {
-            let c_poses = World::get_density_point_chunk_poses(*pos);
-            assert!(
-                c_poses.len() == *pred,
-                "case #: {}, len: {}",
-                i,
-                c_poses.len()
-            );
-        }
     }
 }

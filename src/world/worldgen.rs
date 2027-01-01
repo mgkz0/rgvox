@@ -52,9 +52,9 @@ pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
         let density = generate_density(w_pos.y, height as f32);
         *point = density;
         if (pos.x as u32) < CHUNK_X_Z && (pos.y as u32) < CHUNK_Y && (pos.z as u32) < CHUNK_X_Z {
-            density_cells[pos.block_addr()] = if w_pos.y >= height - 2.0 {
+            density_cells[pos.block_addr()] = if w_pos.y >= height - 2.5 {
                 0
-            } else if w_pos.y >= height - 5.0 {
+            } else if w_pos.y >= height - 5.5 {
                 1
             } else {
                 2

@@ -100,19 +100,23 @@ impl Chunk {
     }
 
     pub fn build_chunk_mesh(
-        density_points: &[i8; DENSITY_SIZE],
-        density_cells: &[u16; CHUNK_SIZE],
+        density: &[i8; DENSITY_SIZE],
+        density_materials: &[u16; DENSITY_SIZE],
     ) -> Arc<Mesh> {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
         for addr in 0..CHUNK_SIZE {
             let cell_pos = LocalPos::from_block_addr(addr);
-            let triangles = Self::get_density_triangles(&cell_pos, density_points);
+            let triangles = Self::get_density_triangles(&cell_pos, density);
 
             for t in triangles {
                 let base = mesh.vertices.len() as u32;
                 for pos in t {
                     let uv = [pos.x, pos.z];
-                    mesh.vertices.push(V::new(pos.to_vec3(), *material_id, uv));
+                    mesh.vertices.push(V::new(
+                        pos.to_vec3(),
+                        density_materials[cell_pos.density_addr()],
+                        uv,
+                    ));
                 }
 
                 mesh.indices
@@ -126,9 +130,9 @@ impl Chunk {
 
     pub fn get_density_triangles(
         cell_pos: &LocalPos,
-        density_points: &[i8; DENSITY_SIZE],
+        density: &[i8; DENSITY_SIZE],
     ) -> Vec<[LocalPos; 3]> {
-        let den_vals = Self::get_density_corners(density_points, cell_pos);
+        let den_vals = Self::get_density_corners(density, cell_pos);
         let mut cube_idx: usize = 0;
 
         for i in 0..8 {

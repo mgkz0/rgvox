@@ -54,12 +54,12 @@ pub fn generate(n: &Perlin, chunk_pos: &ChunkPos) -> Chunk {
         if pos.x < CHUNK_X_Z && pos.y < CHUNK_Y && pos.z < CHUNK_X_Z {
             let cell_addr = (pos.y * CHUNK_X_Z * CHUNK_X_Z + pos.z * CHUNK_X_Z + pos.x) as usize;
 
-            density_cells[cell_addr] = if height < 40.0 {
-                2
-            } else if height < 43.0 && height > 40.0 {
+            density_cells[cell_addr] = if w_pos.y >= height - 2.0 {
+                0
+            } else if w_pos.y >= height - 5.0 {
                 1
             } else {
-                0
+                2
             };
         }
     }

@@ -157,7 +157,7 @@ impl App {
                 },
                 ViewMode::FirstPerson,
             ),
-            world: World::new(5, 2, spawn_pos, 1234, WorldType::Classic),
+            world: World::new(5, 2, spawn_pos, 4444, WorldType::Classic),
             last_frame: Instant::now(),
             pressed_keys: HashSet::new(),
             last_mouse_position: None,

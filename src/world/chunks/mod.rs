@@ -45,11 +45,11 @@ pub struct Chunk {
     pub is_dirty: bool,
     pub revision: u64,
 
-    pub density_points: Arc<[i8; DENSITY_SIZE]>,
-    pub density_cells: Arc<[u16; CHUNK_SIZE]>,
+    pub density: Arc<[i8; DENSITY_SIZE]>,
+    pub density_materials: Arc<[u16; DENSITY_SIZE]>,
     pub blocks: Arc<[u16; CHUNK_SIZE]>,
 
-    pub density_cells_meta: Arc<HashMap<usize, BlockMeta>>,
+    pub density_meta: Arc<HashMap<usize, BlockMeta>>,
     pub blocks_meta: Arc<HashMap<usize, BlockMeta>>,
 }
 
@@ -57,10 +57,10 @@ impl Chunk {
     pub fn new() -> Self {
         Self {
             blocks: Arc::new([0; CHUNK_SIZE]),
-            density_cells: Arc::new([0; CHUNK_SIZE]),
-            density_points: Arc::new([0; DENSITY_SIZE]),
+            density: Arc::new([0; DENSITY_SIZE]),
+            density_materials: Arc::new([0; DENSITY_SIZE]),
             blocks_meta: Arc::new(HashMap::new()),
-            density_cells_meta: Arc::new(HashMap::new()),
+            density_meta: Arc::new(HashMap::new()),
             is_dirty: false,
             mesh: Arc::new(Mesh::new(Vec::new(), Some(Vec::new()))),
             revision: 0,
@@ -104,7 +104,7 @@ impl Chunk {
         density_cells: &[u16; CHUNK_SIZE],
     ) -> Arc<Mesh> {
         let mut mesh = Mesh::new(Vec::new(), Some(Vec::new()));
-        for (addr, material_id) in density_cells.iter().enumerate() {
+        for addr in 0..CHUNK_SIZE {
             let cell_pos = LocalPos::from_block_addr(addr);
             let triangles = Self::get_density_triangles(&cell_pos, density_points);
 

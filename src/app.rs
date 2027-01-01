@@ -137,7 +137,7 @@ impl ApplicationHandler for App {
 
 impl App {
     pub fn new(title: String, height: u32, width: u32) -> Self {
-        let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
+        let world = World::new(5, 2, 4444, WorldType::Classic);
         Self {
             title,
             height,
@@ -145,7 +145,7 @@ impl App {
             window: None,
             renderer: None,
             player: Player::new(
-                spawn_pos,
+                world.spawn_pos,
                 DEFAULT_PLAYER_ROT,
                 1.8,
                 DEFAULT_PLAYER_SPEED * 10.0,
@@ -157,7 +157,7 @@ impl App {
                 },
                 ViewMode::FirstPerson,
             ),
-            world: World::new(5, 2, spawn_pos, 4444, WorldType::Classic),
+            world,
             last_frame: Instant::now(),
             pressed_keys: HashSet::new(),
             last_mouse_position: None,
@@ -188,6 +188,9 @@ impl App {
                         self.set_cursor_grab(false);
                     }
                 }
+                KeyCode::KeyT => self
+                    .world
+                    .teleport_player(&mut self.player, self.world.spawn_pos),
                 _ => return,
             }
         } else {

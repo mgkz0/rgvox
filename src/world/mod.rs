@@ -25,6 +25,7 @@ use crate::{
             pos::{ChunkPos, LocalPos, get_density_point_chunk_poses, triangle_local_to_world},
         },
         threads::ThreadPool,
+        worldgen::get_height,
     },
 };
 
@@ -81,18 +82,20 @@ impl World {
     pub fn new(
         render_horizontal: u32,
         render_vertical: u32,
-        spawn_pos: Vec3,
         seed: u32,
         world_type: WorldType,
     ) -> Self {
+        let perlin = Perlin::new(seed);
+        let h = get_height(&perlin, &Vec3::ZERO);
+
         Self {
-            spawn_pos,
+            spawn_pos: Vec3::new(0.0, h + 40.0, 0.0),
             render_horizontal,
             render_vertical,
             columns: HashMap::new(),
             prev_pos: None,
             thread_pool: ThreadPool::new(),
-            perlin: Perlin::new(seed),
+            perlin: perlin,
             world_type,
         }
     }
@@ -504,6 +507,11 @@ impl World {
         };
     }
 
+    pub fn teleport_player(&self, player: &mut Player, pos: Vec3) {
+        player.pos = pos;
+        player.velocity = Vec3::ZERO;
+    }
+
     pub fn place_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
         let center_c_poses = get_density_point_chunk_poses(pos);
@@ -532,7 +540,7 @@ mod tests {
 
     fn get_test_world() -> World {
         let spawn_pos = Vec3::new(0.0, 100.0, 0.0);
-        World::new(5, 2, spawn_pos, 1234, WorldType::Classic)
+        World::new(5, 2, 1234, WorldType::Classic)
     }
 
     fn get_test_player() -> Player {

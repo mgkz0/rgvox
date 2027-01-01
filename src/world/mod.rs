@@ -22,7 +22,7 @@ use crate::{
         chunks::{
             Chunk, Column,
             chunk_tasks::{ChunkTask, ChunkTaskRes},
-            pos::{ChunkPos, LocalPos},
+            pos::{ChunkPos, LocalPos, triangle_local_to_world},
         },
         threads::ThreadPool,
     },
@@ -122,7 +122,7 @@ impl World {
 
     pub fn set_block(&mut self, pos: &Vec3, block: &Block) {
         let chunk_pos = ChunkPos::from_world_pos(pos);
-        let block_pos = LocalPos::from_world_pos(pos, false);
+        let block_pos = LocalPos::from_world_pos(pos, &chunk_pos);
         let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
             return;
         };
@@ -255,7 +255,7 @@ impl World {
         self.update_player_state(player, dt);
 
         let chunk_pos = ChunkPos::from_world_pos(&pos);
-        let local_pos = LocalPos::from_world_pos(&pos, false);
+        let local_pos = LocalPos::from_world_pos(&pos, &chunk_pos);
         let is_lazy = chunk_pos.y.abs_diff(DEF_VERT_BASE_CHUNK_Y) > ACTIVE_VERT_CHUNKS_COUNT;
         self.check_near_chunks_poses(is_lazy, &chunk_pos, &local_pos);
         if self.prev_pos.is_none() {
@@ -311,21 +311,19 @@ impl World {
             for y in (pos.y - COLLIDER_CHECK_RAD)..(pos.y + COLLIDER_CHECK_RAD + 1) {
                 for z in (pos.z - COLLIDER_CHECK_RAD)..(pos.z + COLLIDER_CHECK_RAD + 1) {
                     let world_pos = Vec3::new(x as f32, y as f32, z as f32);
-                    let cell_pos = LocalPos::from_world_pos(&world_pos, false);
                     let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+                    let cell_pos = LocalPos::from_world_pos(&world_pos, &chunk_pos);
                     let Some(chunk) = self.get_chunk(&chunk_pos) else {
                         continue;
                     };
                     let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
                     for triangle in triangles {
-                        let w_triangle = [
-                            World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
-                            World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
-                            World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
-                        ];
-                        if let Some(coll) =
-                            capsule_triangle_instesects(center_a, center_b, radius, w_triangle)
-                        {
+                        if let Some(coll) = capsule_triangle_instesects(
+                            center_a,
+                            center_b,
+                            radius,
+                            triangle_local_to_world(&triangle, &chunk_pos),
+                        ) {
                             collisions.push(coll);
                         };
                     }
@@ -378,20 +376,15 @@ impl World {
         let mut triangles_total = Vec::new();
         for y in (pos.y as i32 - 2)..pos.y as i32 + 3 {
             let world_pos = Vec3::new(pos.x, y as f32, pos.z);
-            let cell_pos = LocalPos::from_world_pos(&world_pos, false);
             let chunk_pos = ChunkPos::from_world_pos(&world_pos);
+            let cell_pos = LocalPos::from_world_pos(&world_pos, &chunk_pos);
             let Some(chunk) = self.get_chunk(&chunk_pos) else {
                 continue;
             };
 
             let triangles = Chunk::get_density_triangles(&cell_pos, &chunk.density_points);
             for triangle in triangles {
-                let w_triangle = [
-                    World::local_float_to_world_pos(&triangle[0], &chunk_pos, false),
-                    World::local_float_to_world_pos(&triangle[1], &chunk_pos, false),
-                    World::local_float_to_world_pos(&triangle[2], &chunk_pos, false),
-                ];
-                triangles_total.push(w_triangle);
+                triangles_total.push(triangle_local_to_world(&triangle, &chunk_pos));
             }
         }
         if triangles_total.is_empty() {
@@ -412,23 +405,6 @@ impl World {
         false
     }
 
-    pub fn local_float_to_world_pos(
-        local_pos: &Vec3,
-        chunk_pos: &ChunkPos,
-        is_density: bool,
-    ) -> Vec3 {
-        let (max_y, max_x_z) = if is_density {
-            (DENSITY_Y, DENSITY_X_Z)
-        } else {
-            (CHUNK_Y, CHUNK_X_Z)
-        };
-        Vec3::new(
-            local_pos.x + (chunk_pos.x * max_x_z as i32) as f32,
-            local_pos.y + (chunk_pos.y * max_y as i32) as f32,
-            local_pos.z + (chunk_pos.z * max_x_z as i32) as f32,
-        )
-    }
-
     pub fn raycast(&self, player: &mut Player) -> Option<SolidObject> {
         player.mv_camera();
         let (origin, dir) = player.rayview();
@@ -439,12 +415,16 @@ impl World {
             let Some(chunk) = self.get_chunk(&chunk_pos) else {
                 return None;
             };
-            let local_pos_block = LocalPos::from_world_pos(&pos, false);
-            if chunk.blocks[local_pos_block.addr()] != 0 {
+            let local_pos_block = LocalPos::from_world_pos(&pos, &chunk_pos);
+            if chunk.blocks[local_pos_block.block_addr()] != 0 {
                 return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
             };
-            let local_pos_density = LocalPos::from_world_chunk_pos(&pos, &chunk_pos, true);
-            if chunk.density_points[local_pos_density.addr()] >= 0 {
+            let local_pos_density = LocalPos::from_world_pos(&pos, &chunk_pos);
+            println!(
+                "local_pos_density: {}, {}, {}",
+                local_pos_density.x, local_pos_density.y, local_pos_density.z
+            );
+            if chunk.density_points[local_pos_density.density_addr()] >= 0 {
                 return Some(SolidObject::DensityPoint(
                     local_pos_density.to_world_pos(&chunk_pos),
                 ));
@@ -484,16 +464,12 @@ impl World {
 
     pub fn mine_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
-
+        println!("Pos: {}", pos);
         let center_c_poses = Self::get_density_point_chunk_poses(pos);
+        println!("len: {}", center_c_poses.len());
         for center_c_pos in center_c_poses {
-            let Some(chunk) = self.get_chunk(&center_c_pos) else {
-                continue;
-            };
-            let local_pos = LocalPos::from_world_chunk_pos(&pos, &center_c_pos, true);
-            if chunk.density_points[local_pos.addr()] >= 0 {
-                rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
-            };
+            let local_pos = LocalPos::from_world_pos(&pos, &center_c_pos);
+            rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));
         }
 
         let r = DENSITY_MINE_RADIUS;
@@ -505,17 +481,12 @@ impl World {
                         continue;
                     };
                     let n_chunk_pos = ChunkPos::from_world_pos(&n_pos);
-                    let Some(n_chunk) = self.get_chunk(&n_chunk_pos) else {
-                        continue;
-                    };
-                    let n_local_pos = LocalPos::from_world_chunk_pos(&n_pos, &n_chunk_pos, true);
-                    if n_chunk.density_points[n_local_pos.addr()] >= 0 {
-                        if rebuild_mesh_chunks.contains_key(&n_chunk_pos) {
-                            let poses = rebuild_mesh_chunks.get_mut(&n_chunk_pos).unwrap();
-                            poses.push(n_local_pos);
-                        } else {
-                            rebuild_mesh_chunks.insert(n_chunk_pos, Vec::from([n_local_pos]));
-                        }
+                    let n_local_pos = LocalPos::from_world_pos(&n_pos, &n_chunk_pos);
+                    if rebuild_mesh_chunks.contains_key(&n_chunk_pos) {
+                        let poses = rebuild_mesh_chunks.get_mut(&n_chunk_pos).unwrap();
+                        poses.push(n_local_pos);
+                    } else {
+                        rebuild_mesh_chunks.insert(n_chunk_pos, Vec::from([n_local_pos]));
                     }
                 }
             }
@@ -524,13 +495,16 @@ impl World {
         let mut tasks = Vec::new();
         for (chunk_pos, local_poses) in rebuild_mesh_chunks.iter_mut() {
             let Some(chunk) = self.get_mut_chunk(&chunk_pos) else {
-                return;
+                continue;
             };
             let points = Arc::make_mut(&mut chunk.density_points);
             for p in local_poses {
-                let mut val = points[p.addr()] as i32;
-                val -= 32;
-                points[p.addr()] = val.clamp(-127, 127) as i8;
+                let addr = p.density_addr();
+                if points[addr] >= 0 {
+                    let mut val = points[addr] as i32;
+                    val -= 32;
+                    points[addr] = val.clamp(-127, 127) as i8;
+                }
             }
             tasks.push(ChunkTask::BuildMesh {
                 pos: *chunk_pos,
@@ -559,6 +533,11 @@ impl World {
             }
             SolidObject::Block(_) => {}
         };
+    }
+
+    pub fn place_density(&mut self, pos: Vec3) {
+        let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
+        let center_c_poses = Self::get_density_point_chunk_poses(pos);
     }
 }
 

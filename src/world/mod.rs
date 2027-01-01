@@ -420,10 +420,6 @@ impl World {
                 return Some(SolidObject::Block(local_pos_block.to_world_pos(&chunk_pos)));
             };
             let local_pos_density = LocalPos::from_world_pos(&pos, &chunk_pos);
-            println!(
-                "local_pos_density: {}, {}, {}",
-                local_pos_density.x, local_pos_density.y, local_pos_density.z
-            );
             if chunk.density_points[local_pos_density.density_addr()] >= 0 {
                 return Some(SolidObject::DensityPoint(
                     local_pos_density.to_world_pos(&chunk_pos),
@@ -464,9 +460,7 @@ impl World {
 
     pub fn mine_density(&mut self, pos: Vec3) {
         let mut rebuild_mesh_chunks: HashMap<ChunkPos, Vec<LocalPos>> = HashMap::new();
-        println!("Pos: {}", pos);
         let center_c_poses = Self::get_density_point_chunk_poses(pos);
-        println!("len: {}", center_c_poses.len());
         for center_c_pos in center_c_poses {
             let local_pos = LocalPos::from_world_pos(&pos, &center_c_pos);
             rebuild_mesh_chunks.insert(center_c_pos, Vec::from([local_pos]));

@@ -125,9 +125,9 @@ impl LocalPos {
     }
 
     pub fn from_world_pos(pos: &Vec3, chunk_pos: &ChunkPos) -> Self {
-        let x = pos.x - chunk_pos.x as f32 * CHUNK_X_Z as f32;
-        let z = pos.z - chunk_pos.z as f32 * CHUNK_X_Z as f32;
-        let y = pos.y - chunk_pos.y as f32 * CHUNK_Y as f32;
+        let x = pos.x.floor() - chunk_pos.x as f32 * CHUNK_X_Z as f32;
+        let z = pos.z.floor() - chunk_pos.z as f32 * CHUNK_X_Z as f32;
+        let y = pos.y.floor() - chunk_pos.y as f32 * CHUNK_Y as f32;
         Self::new(x, y, z)
     }
 
@@ -167,26 +167,26 @@ mod tests {
     use glam::Vec3;
 
     use crate::world::chunks::pos::{ChunkPos, LocalPos};
-    // (world_pos, chunk_pos, block_loc_pos)
+    // (world_pos, chunk_pos, local_pos)
     fn get_test_poses() -> [(Vec3, ChunkPos, LocalPos); 4] {
         [
             (
-                Vec3::new(15.0, 6.0, 46.0),
+                Vec3::new(15.6, 6.3, 46.2),
                 ChunkPos::new(0, 0, 2),
                 LocalPos::new(15.0, 6.0, 14.0),
             ),
             (
-                Vec3::new(-76.0, 100.0, 0.0),
+                Vec3::new(-76.4, 100.1, 0.0),
                 ChunkPos::new(-5, 0, 0),
-                LocalPos::new(4.0, 100.0, 0.0),
+                LocalPos::new(3.0, 100.0, 0.0),
             ),
             (
-                Vec3::new(-33.0, 10.0, -67.0),
+                Vec3::new(-33.0, 10.0, -66.4),
                 ChunkPos::new(-3, 0, -5),
                 LocalPos::new(15.0, 10.0, 13.0),
             ),
             (
-                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.111, 0.111, 0.111),
                 ChunkPos::new(0, 0, 0),
                 LocalPos::new(0.0, 0.0, 0.0),
             ),
@@ -196,11 +196,23 @@ mod tests {
     #[test]
     fn test_world_to_chunk_and_block_pos() {
         let poses = get_test_poses();
-        for (w_pos, c_test, b_test) in &poses {
+        for (w_pos, c_test, l_test) in &poses {
             let c_pos = ChunkPos::from_world_pos(w_pos);
-            let b_pos = LocalPos::from_world_pos(w_pos, &c_pos);
-            assert!(c_pos.x == c_test.x && c_pos.y == c_test.y && c_pos.z == c_test.z);
-            assert!(b_pos.x == b_test.x && b_pos.y == b_test.y && b_pos.z == b_test.z);
+            let l_pos = LocalPos::from_world_pos(w_pos, &c_pos);
+            assert!(
+                c_pos.x == c_test.x && c_pos.y == c_test.y && c_pos.z == c_test.z,
+                "chunk_pos: {}, {}, {}",
+                c_pos.x,
+                c_pos.y,
+                c_pos.z
+            );
+            assert!(
+                l_pos.x == l_test.x && l_pos.y == l_test.y && l_pos.z == l_test.z,
+                "local_pos: {}, {}, {}",
+                l_pos.x,
+                l_pos.y,
+                l_pos.z
+            );
         }
     }
 }
